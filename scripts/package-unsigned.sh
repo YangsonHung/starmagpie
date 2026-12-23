@@ -1,61 +1,36 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="StarMagpie"
-CONFIGURATION="Release"
-DERIVED_DATA_PATH="$ROOT_DIR/build/DerivedData"
-DIST_DIR="$ROOT_DIR/dist"
-ARCHIVE_NAME="$APP_NAME-unsigned.zip"
-DMG_NAME="$APP_NAME-unsigned.dmg"
-DMG_STAGING_DIR="$DIST_DIR/dmg-staging"
+cd "$(dirname "$0")/.."
+export MACOSX_DEPLOYMENT_TARGET=14.0
+cargo build --locked --release --target-dir target
 
-cd "$ROOT_DIR"
+version="$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)"
+output="$PWD/dist/$version"
+name="StarMagpie"
+stage="$(mktemp -d "$PWD/target/release/package.XXXXXXXX")"
+trap 'rm -rf "$stage"' EXIT
+app="$stage/disk/$name.app"
+resources="$app/Contents/Resources"
+plist="$app/Contents/Info.plist"
 
-if ! command -v xcodegen >/dev/null 2>&1; then
-  echo "xcodegen is required. Install it with: brew install xcodegen" >&2
-  exit 1
-fi
+mkdir -p "$resources" "$app/Contents/MacOS" "$output"
+install -m 755 target/release/starmagpie "$app/Contents/MacOS/StarMagpie"
+iconutil -c icns macos/AppIcon.iconset -o "$resources/AppIcon.icns"
+plutil -convert xml1 -o "$plist" macos/Info.plist
+plutil -insert CFBundleShortVersionString -string "${version%%-*}" "$plist"
+plutil -lint "$plist"
 
-rm -rf "$DIST_DIR" "$DERIVED_DATA_PATH"
-mkdir -p "$DIST_DIR"
-
-xcodegen generate
-
-xcodebuild build \
-  -quiet \
-  -scheme "$APP_NAME" \
-  -configuration "$CONFIGURATION" \
-  -destination "generic/platform=macOS" \
-  -derivedDataPath "$DERIVED_DATA_PATH" \
-  CODE_SIGNING_ALLOWED=NO \
-  CODE_SIGNING_REQUIRED=NO \
-  CODE_SIGN_IDENTITY=""
-
-APP_PATH="$DERIVED_DATA_PATH/Build/Products/$CONFIGURATION/$APP_NAME.app"
-if [[ ! -d "$APP_PATH" ]]; then
-  echo "Build succeeded but app bundle was not found at $APP_PATH" >&2
-  exit 1
-fi
-
-COPYFILE_DISABLE=1 ditto -c -k --norsrc --keepParent "$APP_PATH" "$DIST_DIR/$ARCHIVE_NAME"
-(cd "$DIST_DIR" && shasum -a 256 "$ARCHIVE_NAME" > "$ARCHIVE_NAME.sha256")
-
-mkdir -p "$DMG_STAGING_DIR"
-ditto "$APP_PATH" "$DMG_STAGING_DIR/$APP_NAME.app"
-ln -s /Applications "$DMG_STAGING_DIR/Applications"
-
-hdiutil create \
-  -volname "$APP_NAME" \
-  -srcfolder "$DMG_STAGING_DIR" \
-  -ov \
-  -format UDZO \
-  "$DIST_DIR/$DMG_NAME" >/dev/null
-
-(cd "$DIST_DIR" && shasum -a 256 "$DMG_NAME" > "$DMG_NAME.sha256")
-rm -rf "$DMG_STAGING_DIR"
-
-echo "Created $DIST_DIR/$ARCHIVE_NAME"
-echo "Created $DIST_DIR/$ARCHIVE_NAME.sha256"
-echo "Created $DIST_DIR/$DMG_NAME"
-echo "Created $DIST_DIR/$DMG_NAME.sha256"
+# Local ad-hoc signature, with no Developer ID or notarization credentials.
+codesign --force --sign - "$app"
+codesign --verify --strict "$app"
+ditto "$app" "$output/$name.app"
+ln -s /Applications "$stage/disk/Applications"
+archive="StarMagpie-unsigned"
+COPYFILE_DISABLE=1 ditto -c -k --norsrc --keepParent "$app" "$output/$archive.zip"
+hdiutil create -volname "$name" -srcfolder "$stage/disk" -ov -format UDZO "$output/$archive.dmg" >/dev/null
+cd "$output"
+for file in "$archive.zip" "$archive.dmg"; do
+    shasum -a 256 "$file" > "$file.sha256"
+done
+printf 'Built %s/%s.app\n' "$output" "$name"

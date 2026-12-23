@@ -14,4 +14,4 @@ body:
     id: context
     attributes:
       label: Context
-      description: Include macOS version, Xcode version, and relevant steps if useful.
+      description: Include macOS version, Rust version if built from source, and relevant steps if useful.

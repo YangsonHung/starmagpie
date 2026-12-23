@@ -1,75 +1,46 @@
-# Contributing Guide
+# Contributing to StarMagpie
 
-Thank you for contributing to StarMagpie. This project prioritizes a clear, stable, and maintainable native macOS experience.
+StarMagpie is a Rust desktop application for macOS. Before contributing, read the [README](README.md), [code of conduct](CODE_OF_CONDUCT.md) and [security policy](SECURITY.md). Report security issues privately.
 
-## Before You Start
+## Local development
 
-- Read [README.md](README.md) to understand the project goal and structure.
-- Read the [Code of Conduct](CODE_OF_CONDUCT.md).
-- Report security issues through the [Security Policy](SECURITY.md). Do not disclose details publicly.
+Use macOS 14 or later with Apple's Command Line Tools, stable Rust, Cargo, rustfmt and Clippy. The root [Cargo.toml](Cargo.toml) defines the application. Use `cargo run --locked` to start it. Choose **Open Local Library** to work offline with synthetic data.
 
-## Development Environment
+Run these checks from the repository root.
 
-Requirements:
-
-- macOS 14.0 or later
-- Xcode 26 or later
-- XcodeGen
-
-Common commands:
-
-```bash
-xcodegen generate
-xcodebuild test -scheme StarMagpie -destination 'platform=macOS'
-xcodebuild build -scheme StarMagpie -destination 'platform=macOS'
-./scripts/generate-app-icon.swift
-./scripts/package-unsigned.sh
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo build --locked
 ```
 
-## Contribution Workflow
+For changes to interactive behavior, use the [UI checklist](docs/features/library.md). Keep tests offline with the mock GitHub transport, in-memory credentials and a temporary or in-memory database. The [archive fixture](tests/archive-v1.json) contains synthetic data. Avoid opening personal exports in tests.
 
-1. Fork the repository.
-2. Create a branch from `main`.
-3. Keep changes focused. One pull request should solve one problem.
-4. Run `xcodegen generate` after changing `project.yml`.
-5. Update both English and Simplified Chinese localization files when adding user-facing text.
-6. Run tests and build checks.
-7. Open a pull request and fill in the PR template.
+## Pull requests
 
-## Code Guidelines
+1. Fork the repository and create a branch from `main`. Keep each pull request focused.
+2. Follow the [architecture and data contracts](docs/architecture.md). Keep network requests off the UI thread and tokens in Keychain. Keep Cargo.lock in sync with dependency changes.
+3. Add or update coverage for affected behavior, particularly authentication, sync failures, archive merging, filtering, sorting and localization.
+4. Change both Fluent catalogs in `locales/` for user-facing strings. Update both READMEs when behavior, installation, contribution or licensing changes.
+5. Run the checks and complete the pull request template. Only attach screenshots and logs with credentials and personal data removed.
 
-- Keep SwiftUI views small and clear. Move complex logic into models or services.
-- Store tokens only in Keychain. Never write them to SwiftData, logs, or plain files.
-- GitHub Stars API requests must keep `Accept: application/vnd.github.star+json`.
-- Sync merge uses GitHub repo `id` as the primary key and preserves local fields: `manualCategoryId`, `notes`, and `lastViewedAt`.
-- Repository import/export uses StarMagpie JSON archives. Imports merge by GitHub repo `id` and do not delete local repositories missing from the archive.
-- Dynamic strings, error messages, category names, and sort names should use `AppLocalizer`.
+When filing a bug, include the macOS version, CPU architecture, app version or commit, steps to reproduce, and expected and actual results. Include `rustc --version` for source builds.
 
-## Testing
+## Building packages
 
-At minimum, pull requests must pass:
+Run `./scripts/package-unsigned.sh` on macOS. It uses Cargo, the icon set in `macos/AppIcon.iconset/` and [Info.plist](macos/Info.plist). The application version comes from Cargo.toml and the build number from `CFBundleVersion`. The output under `dist/<version>/` is specific to the build machine's architecture. Check the DMG, ZIP and checksums before distribution.
 
-```bash
-xcodebuild test -scheme StarMagpie -destination 'platform=macOS'
+The app has an ad-hoc signature. The project does not use Developer ID signing or Apple notarization. Never commit certificates, provisioning profiles or signing credentials.
+
+## Maintainer release workflow
+
+Update [CHANGELOG.md](CHANGELOG.md) and review the working tree. To prepare a release, use the following command with a three-component semantic version and a positive build number.
+
+```sh
+./scripts/release.sh <next-version> <next-build> [commit-message]
 ```
 
-Add or update tests when changing UI text, localization, GitHub API behavior, sync merge behavior, Keychain handling, filtering, or sorting.
+The script updates Cargo.toml, Cargo.lock and the macOS build number, then checks, tests and packages the app. It prompts before staging **all** changes and committing, pushing the branch, creating an annotated tag and pushing the tag. Use the package script alone for a local build.
 
-Unsigned release packages are generated with:
-
-```bash
-./scripts/package-unsigned.sh
-```
-
-The project does not use an Apple Developer certificate yet. Do not commit signing certificates, provisioning profiles, or notarization credentials. Xcode-generated ad-hoc/linker signatures are not Developer ID signatures.
-
-## Issue Guidelines
-
-Use the issue templates and include:
-
-- macOS version
-- Xcode version
-- App version or commit hash
-- Reproduction steps
-- Expected behavior and actual behavior
-- Logs or screenshots with sensitive data removed
+Pushing a matching `v<version>` tag runs the [release workflow](.github/workflows/release-unsigned.yml). The workflow checks the version, tests the release build, verifies the packages and uploads the DMG, ZIP and checksum files. A manual run on a branch produces a workflow artifact without creating a release.

@@ -10,44 +10,51 @@ permissions:
 
 jobs:
   build:
-    name: Build Unsigned macOS App
+    name: Build macOS packages
     runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: stable
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install XcodeGen
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal
+      - name: Check release version
+        id: release
         run: |
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
+          version="$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Tag must match Cargo.toml (v$version)" >&2
+            exit 1
           fi
-
-      - name: Build unsigned package
-        run: ./scripts/package-unsigned.sh
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+          echo "directory=dist/$version" >> "$GITHUB_OUTPUT"
+          echo "arch=$(uname -m)" >> "$GITHUB_OUTPUT"
+      - name: Test release build
+        run: cargo test --release --locked
+      - name: Package and verify
+        run: |
+          ./scripts/package-unsigned.sh
+          cd "${{ steps.release.outputs.directory }}"
+          codesign --verify --strict StarMagpie.app
+          shasum -a 256 -c StarMagpie-unsigned.{dmg,zip}.sha256
+          hdiutil verify StarMagpie-unsigned.dmg
+          unzip -tq StarMagpie-unsigned.zip
+      - name: Upload packages
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: StarMagpie-unsigned
-          path: |
-            dist/StarMagpie-unsigned.dmg
-            dist/StarMagpie-unsigned.dmg.sha256
-            dist/StarMagpie-unsigned.zip
-            dist/StarMagpie-unsigned.zip.sha256
-
-      - name: Attach package to GitHub Release
+          path: ${{ steps.release.outputs.directory }}/StarMagpie-unsigned.*
+          if-no-files-found: error
+      - name: Attach packages to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
-          files: |
-            dist/StarMagpie-unsigned.dmg
-            dist/StarMagpie-unsigned.dmg.sha256
-            dist/StarMagpie-unsigned.zip
-            dist/StarMagpie-unsigned.zip.sha256
+          files: ${{ steps.release.outputs.directory }}/StarMagpie-unsigned.*
+          fail_on_unmatched_files: true
           body: |
-            This release contains unsigned macOS packages without Developer ID signing or Apple notarization because the project does not use an Apple Developer certificate yet.
+            StarMagpie for macOS 14 or later (${{ steps.release.outputs.arch }}).
 
-            Recommended download:
-            - StarMagpie-unsigned.dmg
-
-            Xcode may still add an ad-hoc/linker signature to the executable. This is not a Developer ID signature, and macOS Gatekeeper will warn that the app is from an unidentified developer. You can also build from source with Xcode.
+            Download StarMagpie-unsigned.dmg or StarMagpie-unsigned.zip. Both packages have an ad-hoc signature without Developer ID signing or Apple notarization.

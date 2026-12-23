@@ -45,10 +45,10 @@ body:
     validations:
       required: true
   - type: input
-    id: xcode
+    id: rust
     attributes:
-      label: Xcode version
-      placeholder: "Xcode 26.0"
+      label: Rust version (if built from source)
+      placeholder: "Output of rustc --version"
   - type: input
     id: app-version
     attributes:

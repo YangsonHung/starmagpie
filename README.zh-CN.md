@@ -1,237 +1,147 @@
 <p align="center">
-  <img src="docs/assets/app-icon.png" width="128" alt="StarMagpie app icon">
+  <img src="docs/assets/app-icon.png" width="112" alt="StarMagpie 应用图标">
 </p>
 
-<h1 align="center">⭐ StarMagpie</h1>
+<h1 align="center">StarMagpie</h1>
+
+<p align="center">在 Mac 上搜索、分类和回顾收藏的 GitHub 仓库。</p>
+<p align="center"><a href="README.md">English</a> | <strong>简体中文</strong></p>
+<p align="center"><a href="https://github.com/YangsonHung/starmagpie/releases/latest"><strong>下载 macOS 版</strong></a> | <a href="#安装">安装指南</a></p>
 
 <p align="center">
-  一个原生 macOS 应用，用来把 GitHub Stars 整理成可搜索、可分类、可维护的个人仓库库。
-</p>
-
-<p align="center">
-  <a href="README.md">English</a>
-  ·
-  <a href="README.zh-CN.md"><strong>中文</strong></a>
-</p>
-
-<p align="center">
-  <a href="LICENSE"><img alt="License: GPL v3" src="https://img.shields.io/badge/License-GPLv3-blue.svg"></a>
+  <a href="LICENSE"><img alt="GPL v3" src="https://img.shields.io/badge/License-GPLv3-blue.svg"></a>
   <a href="https://github.com/yangsonhung/starmagpie/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/yangsonhung/starmagpie/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="Platform" src="https://img.shields.io/badge/platform-macOS-lightgrey.svg">
-  <img alt="macOS" src="https://img.shields.io/badge/macOS-14%2B-black.svg">
-  <img alt="Swift" src="https://img.shields.io/badge/Swift-5-orange.svg">
-  <img alt="SwiftUI" src="https://img.shields.io/badge/UI-SwiftUI-blue.svg">
-  <img alt="SwiftData" src="https://img.shields.io/badge/storage-SwiftData-purple.svg">
-  <img alt="XcodeGen" src="https://img.shields.io/badge/project-XcodeGen-147EFB.svg">
+  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-black.svg">
+  <img alt="Rust 2024" src="https://img.shields.io/badge/Rust-2024-orange.svg">
+  <img alt="CPUI" src="https://img.shields.io/badge/UI-CPUI-blue.svg">
+  <img alt="SQLite" src="https://img.shields.io/badge/storage-SQLite-purple.svg">
 </p>
 
-<p align="center">
-  <img src="interface.jpg" alt="StarMagpie 界面截图">
-</p>
+StarMagpie 帮你按名称、主题或备注找回收藏的仓库。你可以使用自动分类，也可以手动指定分类，直接在应用里阅读 README。
 
-## 🧭 概览
+应用采用 Rust 和 [CPUI](https://github.com/DEEIX-AI/cpui) 开发，直接连接 GitHub。仓库数据保存在本机 SQLite 中，令牌只保存在 macOS 钥匙串中。应用没有自建后端，也不收集远程统计数据。
 
-StarMagpie 会把你的 GitHub starred repositories 同步到本机，并让 Star 之后的整理过程更有效。它会在本地保存仓库元数据，支持按名称、描述、语言、Topics 和备注搜索，并为仓库提供分类能力，方便你之后重新找到和使用这些项目。
+![StarMagpie 使用示例数据展示仓库列表](docs/assets/library-zh.png)
 
-这个应用刻意保持轻量和原生。它使用 SwiftUI、SwiftData、URLSession 和 macOS Keychain，不接入后端服务，不提供账号同步服务器，也不会把 Token 存到 Keychain 之外。
+## 安装
 
-## ✨ 功能亮点
+需要 **macOS 14 或更高版本**。安装包使用临时签名（ad hoc），没有 Developer ID 签名，也未经 Apple 公证。
 
-- 使用 SwiftUI 构建的原生 macOS 体验。
-- 使用 GitHub Personal Access Token 登录，并安全保存到 macOS Keychain。
-- 使用 `application/vnd.github.star+json` 响应格式分页同步 GitHub Stars，并保留 `starred_at`。
-- 使用 SwiftData 进行本地持久化。
-- 支持按仓库名、完整名称、描述、Topics、语言和备注搜索，并可选择升序或降序排序。
-- 两栏仓库浏览界面，支持列表和卡片两种视图。
-- 内置关键词分类，并支持手动分类覆盖。
-- 使用独立详情弹窗展示仓库 README、备注、复制链接、打开 GitHub 和取消 Star。
-- 支持 JSON 导入导出，保留本地仓库数据、分类、备注和最后查看时间。
-- 支持英文和简体中文本地化，并提供 App 内语言切换。
-- 支持跟随系统、浅色和深色外观手动切换。
+### 下载与校验
 
-## 📚 目录
+在[最新发布页](https://github.com/YangsonHung/starmagpie/releases/latest)确认芯片架构。`arm64` 适用于 Apple 芯片，`x86_64` 适用于 Intel 芯片，Universal 两者均支持。
 
-- [环境要求](#-环境要求)
-- [安装](#-安装)
-- [使用](#-使用)
-- [GitHub Token 权限](#-github-token-权限)
-- [隐私](#-隐私)
-- [开发](#-开发)
-- [发布构建](#-发布构建)
-- [多语言](#-多语言)
-- [项目结构](#-项目结构)
-- [贡献](#-贡献)
-- [许可证](#-许可证)
+从下表选择一种格式，下载同一行的安装包和 SHA-256 校验文件。
 
-## 🖥️ 环境要求
+| 格式 | 安装包 | 配套校验文件 |
+| --- | --- | --- |
+| DMG（推荐） | [StarMagpie-unsigned.dmg](https://github.com/YangsonHung/starmagpie/releases/latest/download/StarMagpie-unsigned.dmg) | [StarMagpie-unsigned.dmg.sha256](https://github.com/YangsonHung/starmagpie/releases/latest/download/StarMagpie-unsigned.dmg.sha256) |
+| ZIP | [StarMagpie-unsigned.zip](https://github.com/YangsonHung/starmagpie/releases/latest/download/StarMagpie-unsigned.zip) | [StarMagpie-unsigned.zip.sha256](https://github.com/YangsonHung/starmagpie/releases/latest/download/StarMagpie-unsigned.zip.sha256) |
 
-- macOS 14.0 或更高版本
-- Xcode 26 或更高版本
-- XcodeGen
+将两个文件放在「下载」文件夹，保留原文件名。在「终端」中执行对应的命令。
 
-使用 Homebrew 安装 XcodeGen：
+**下载的是 DMG**
 
-```bash
-brew install xcodegen
+```sh
+cd ~/Downloads
+shasum -a 256 -c StarMagpie-unsigned.dmg.sha256
 ```
 
-## 📦 安装
+**下载的是 ZIP**
 
-### ⬇️ 下载发布包
+```sh
+cd ~/Downloads
+shasum -a 256 -c StarMagpie-unsigned.zip.sha256
+```
 
-发布后可在 GitHub Releases 页面下载 `StarMagpie-unsigned.dmg`。打开 DMG 后，把 `StarMagpie.app` 拖到 Applications 即可。
+结果末尾显示 `OK` 后再安装。如果校验失败，请从同一发布页重新下载这两个文件。
 
-项目当前没有 Apple Developer 证书，因此发布包默认不使用 Developer ID 签名，也不做 Apple 公证。macOS Gatekeeper 会提示应用来自未识别开发者。
+### 安装与启动
 
-### 🛠️ 从源码构建
+1. 双击 DMG 打开磁盘映像，或双击 ZIP 解压。
+2. 将 **StarMagpie.app** 拖入「应用程序」。如果使用 DMG，复制完成后推出磁盘映像。
+3. 从「应用程序」打开 **StarMagpie**。
 
-```bash
-git clone https://github.com/yangsonhung/starmagpie.git
+### macOS 阻止首次打开
+
+如果 macOS 提示无法验证开发者，请先确认安装包来自本项目的 GitHub Releases，且校验已通过。确认信任该应用后，先尝试打开一次，再前往「系统设置 → 隐私与安全性」，点击「仍要打开」并确认。详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。
+
+### macOS 提示应用已损坏
+
+如果 macOS 提示「StarMagpie.app 已损坏，无法打开」，请从 [GitHub Releases](https://github.com/YangsonHung/starmagpie/releases/latest) 重新下载安装包，并[校验 SHA-256](#下载与校验)。**如果校验失败或系统检测到恶意软件，请勿执行下方命令，也不要打开应用。**
+
+确认安装包来源可信且校验通过后，将 **StarMagpie.app** 拖入「应用程序」。如果仍提示应用已损坏，可在「终端」执行以下命令，仅移除 StarMagpie 应用包及其内部文件的下载隔离标记。
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/StarMagpie.app"
+```
+
+然后从「应用程序」重新打开 **StarMagpie**。
+
+## 使用
+
+1. 选择「打开本地仓库」离线使用，或登录 GitHub 同步 Stars。可以从「数据」菜单导入[示例归档](tests/archive-v1.json)，导入的记录会合并到当前库。
+2. 在列表或卡片中浏览仓库。搜索范围包括名称、描述、编程语言、主题和备注，空格分隔的关键词需全部命中。可按分类和编程语言筛选，按星标数、加星时间、更新时间或名称升降序排序。
+3. 点击仓库查看 README、修改备注和手动分类，更改即时保存。应用内置 13 种分类。「自动分类」恢复关键词匹配，「强制未分类」排除自动匹配。
+4. 可复制链接、打开 GitHub，或确认「取消 Star」移除 GitHub 上的收藏。请求失败时保留本地记录。
+5. 在应用菜单打开「设置…」或按 `⌘,`，登录前后均可切换应用语言和外观。支持英文、简体中文、浅色和深色，语言和外观均可跟随系统。侧栏开关固定在窗口控制按钮右侧，滑动时再次点击即可反向。开启 macOS「减少动态效果」后直接切换。
+
+## 同步、归档和隐私
+
+| 操作 | 对本地库的影响 |
+| --- | --- |
+| 导入 v1 JSON 归档 | 更新 GitHub 仓库 ID 相同的记录，包括备注、手动分类和最后查看时间。保留归档中没有的仓库。 |
+| 导出 | 导出全部仓库，不受筛选条件影响。不含凭据和设置。请妥善保管归档。 |
+| 完整同步 | 相同 ID 保留本地编辑。当前令牌可见的 Stars 列表中缺少的仓库会被移除。任一页请求或解码失败都不会合并。 |
+| 确认退出登录 | 删除当前令牌和本地仓库，包括备注。保留语言和外观设置。 |
+
+数据库位于 `~/Library/Application Support/StarMagpie-Rust/library.sqlite3`。README 由系统 WebKit 展示，页面脚本已禁用。头像和 README 图片请求不会携带 API 认证头。
+
+### GitHub 令牌权限
+
+StarMagpie 启动时会检查 macOS 钥匙串中保存的登录信息。若系统请求授权，请确认请求来自 StarMagpie。无法恢复登录时可手动输入令牌。
+
+打开 [Classic Token 设置](https://github.com/settings/tokens/new)，设置有效期并按需勾选权限。同步公开仓库和取消 Star 可使用 `public_repo`。访问私有仓库需要权限更广的 `repo`。授权前请查看 [GitHub 权限说明](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)。
+
+将令牌粘贴到应用的安全输入框。「更新 GitHub Token」会先验证新令牌，再保存并同步。缩小权限可能移除不再可见的仓库和对应备注。请勿在 Issue 或截图中泄露令牌。
+
+## 开发与打包
+
+### 从源码运行
+
+安装 [Rust 稳定版](https://rustup.rs/)、Cargo 和 Apple 命令行工具（`xcode-select --install`），在终端执行以下命令。
+
+```sh
+git clone https://github.com/YangsonHung/starmagpie.git
 cd starmagpie
-xcodegen generate
-open StarMagpie.xcodeproj
+cargo run --locked
 ```
 
-在 Xcode 中选择 `StarMagpie` scheme 后运行。
+### 检查与打包
 
-## 🚀 使用
+在仓库根目录执行以下命令。
 
-1. 创建一个可以访问 starred repositories 的 classic GitHub Personal Access Token。
-2. 启动 StarMagpie，并使用 Token 登录。
-3. 点击 Sync 同步你的 GitHub Stars。
-4. 使用列表或卡片视图浏览仓库，点击仓库后打开详情弹窗。
-5. 在详情弹窗中查看元数据、README、分类、备注和快捷操作。
-6. 使用搜索、语言筛选、排序字段、排序方向、分类和备注整理仓库。
-7. 使用工具栏选择器切换应用语言和外观。
-8. 使用 Data 菜单导入或导出 StarMagpie JSON 归档。
-
-导入采用合并策略：GitHub repo `id` 相同的仓库会被更新，归档中没有出现的本地仓库会保留。
-
-## 🔐 GitHub Token 权限
-
-StarMagpie 只把 Token 存入 macOS Keychain，不会写入 SwiftData、日志或项目文件。
-
-最低权限建议：
-
-- 完整同步和取消 Star：使用 classic personal access token，并勾选 `public_repo`。
-- 需要访问私有 starred repositories：使用 classic personal access token，并勾选 `repo`。
-
-创建 classic token：
-
-1. 打开 [GitHub classic token 设置](https://github.com/settings/tokens/new)。
-2. 填写 token 名称和过期时间。
-3. 按使用范围二选一：
-   - 只管理公开 starred repositories：勾选 `public_repo`。
-   - 需要管理公开和私有 starred repositories：勾选 `repo`。
-4. 不要勾选无关权限，例如 `workflow`、`write:packages`、`admin:org`、`gist`、`notifications`、`user`、`delete_repo`、`project` 或密钥管理相关权限。
-5. 生成 token 后只复制一次，并粘贴到 StarMagpie。
-6. 后续需要替换 token 时，使用 StarMagpie 的 **更新 GitHub Token** 按钮。这个操作只替换 Keychain 中的 token，不会删除本地仓库、备注和分类。
-
-## 🛡️ 隐私
-
-StarMagpie 是本地优先的应用：
-
-- 没有后端服务。
-- 没有远程分析。
-- 没有跨设备同步。
-- GitHub Token 只保存在 macOS Keychain。
-- 仓库数据、备注、分类和导入导出归档都由你自己控制。
-
-## 🧑‍💻 开发
-
-生成 Xcode 工程：
-
-```bash
-xcodegen generate
-```
-
-运行测试：
-
-```bash
-xcodebuild test -scheme StarMagpie -destination 'platform=macOS'
-```
-
-构建 App：
-
-```bash
-xcodebuild build -scheme StarMagpie -destination 'platform=macOS'
-```
-
-重新生成 App 图标：
-
-```bash
-./scripts/generate-app-icon.swift
-```
-
-构建未签名发布包：
-
-```bash
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo build --locked
 ./scripts/package-unsigned.sh
 ```
 
-## 🏷️ 发布构建
+打包脚本按本机架构构建，将 `StarMagpie.app`、`StarMagpie-unsigned.dmg`、`StarMagpie-unsigned.zip` 及两个 SHA-256 校验文件写入 `dist/<Cargo 版本号>/`。本地构建时，在这个目录运行对应的 `shasum` 命令，然后按[安装指南](#安装)安装。
 
-本地未签名发布包会输出到：
+[发布工作流](.github/workflows/release-unsigned.yml)构建并校验安装包。推送与 Cargo 版本匹配的 `v<版本号>` 标签后，工作流会将产物发布到 GitHub Releases。交互式发布脚本和本地检查见[贡献指南](CONTRIBUTING.md)。
 
-- `dist/StarMagpie-unsigned.dmg`
-- `dist/StarMagpie-unsigned.dmg.sha256`
-- `dist/StarMagpie-unsigned.zip`
-- `dist/StarMagpie-unsigned.zip.sha256`
+| 位置 | 内容 |
+| --- | --- |
+| [Cargo.toml](Cargo.toml)、[Cargo.lock](Cargo.lock) | 包元数据和依赖锁定版本 |
+| [src/](src/) | 应用、CPUI 界面、GitHub 客户端、SQLite 存储及钥匙串集成 |
+| [locales/](locales/) | 英文和简体中文 Fluent 语言文件 |
+| [macos/](macos/) | 应用包元数据和图标资源 |
+| [tests/](tests/) | Rust 测试使用的 v1 合成归档 |
+| [docs/](docs/architecture.md) | 技术架构、README 渲染与[界面验收清单](docs/features/library.md) |
 
-创建 `v*` 标签并推送到 GitHub 后，`Release Unsigned Build` 工作流会自动构建未签名包并附加到 GitHub Release。
+## 贡献与许可证
 
-构建产物没有 Apple TeamIdentifier。Xcode 仍可能为可执行文件写入 ad-hoc/linker 签名，这不等同于 Developer ID 签名。
-
-## 🌐 多语言
-
-源码以英文文案作为基准语言。用户可见文案通过以下文件本地化：
-
-- `StarMagpie/en.lproj/Localizable.strings`
-- `StarMagpie/zh-Hans.lproj/Localizable.strings`
-- `StarMagpie/en.lproj/InfoPlist.strings`
-- `StarMagpie/zh-Hans.lproj/InfoPlist.strings`
-
-新增 UI 文案时，需要在同一次变更中同步更新英文和简体中文本地化文件。
-
-## 🗂️ 项目结构
-
-```text
-StarMagpie/
-├── StarMagpie/                 # App 源码
-│   ├── App/                    # App 入口与根视图
-│   ├── Models/                 # SwiftData 模型和筛选逻辑
-│   ├── Services/               # GitHub API、Keychain、归档和同步服务
-│   ├── Utilities/              # 本地化、文档和全局设置工具
-│   ├── ViewModels/             # 详情加载和展示状态
-│   ├── Views/                  # SwiftUI 视图
-│   ├── Assets.xcassets/        # App 图标和资源
-│   ├── en.lproj/               # 英文本地化
-│   └── zh-Hans.lproj/          # 简体中文本地化
-├── StarMagpieTests/            # 单元测试
-├── .github/                    # Issue 模板、PR 模板、CI 和发布工作流
-├── docs/                       # 文档素材
-├── scripts/                    # 本地维护脚本
-├── AGENTS.md                   # Agent 开发约定
-├── CLAUDE.md -> AGENTS.md      # Claude 兼容软链接
-├── CONTRIBUTING.md             # 贡献指南
-├── CODE_OF_CONDUCT.md          # 行为准则
-├── SECURITY.md                 # 安全政策
-├── SUPPORT.md                  # 支持说明
-├── LICENSE                     # GNU GPL v3
-├── README.md                   # 英文 README
-└── project.yml                 # XcodeGen 配置
-```
-
-## 🤝 贡献
-
-欢迎提交 Issue 和 Pull Request。开始前请阅读：
-
-- [贡献指南](CONTRIBUTING.md)
-- [行为准则](CODE_OF_CONDUCT.md)
-- [安全政策](SECURITY.md)
-
-提交 Bug、问题或功能建议时，请使用 GitHub Issue 模板。适用时请提供 macOS 版本、Xcode 版本、复现步骤和相关日志。
-
-## 📄 许可证
-
-StarMagpie 使用 [GNU General Public License v3.0](LICENSE) 授权。
+请阅读[贡献指南](CONTRIBUTING.md)、[行为准则](CODE_OF_CONDUCT.md)、[安全政策](SECURITY.md)和[支持范围](SUPPORT.md)。StarMagpie 使用 [GNU GPL v3.0](LICENSE) 许可证。

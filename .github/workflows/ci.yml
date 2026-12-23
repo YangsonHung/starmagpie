@@ -6,31 +6,30 @@ on:
   pull_request:
     branches: ["main"]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Build and Test
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install XcodeGen
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install Rust tools
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - name: Check formatting
+        run: cargo +stable fmt --check
+      - name: Lint
+        run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - name: Test
+        run: cargo +stable test --locked
+      - name: Build
+        run: cargo +stable build --locked
+      - name: Check macOS packaging inputs
         run: |
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-
-      - name: Generate Xcode project
-        run: xcodegen generate
-
-      - name: Validate localization files
-        run: |
-          plutil -lint \
-            StarMagpie/en.lproj/Localizable.strings \
-            StarMagpie/zh-Hans.lproj/Localizable.strings \
-            StarMagpie/en.lproj/InfoPlist.strings \
-            StarMagpie/zh-Hans.lproj/InfoPlist.strings
-
-      - name: Run tests
-        run: xcodebuild test -scheme StarMagpie -destination 'platform=macOS'
-
+          plutil -lint macos/Info.plist
+          bash -n scripts/package-unsigned.sh
+          bash -n scripts/release.sh

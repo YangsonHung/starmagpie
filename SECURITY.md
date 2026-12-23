@@ -22,6 +22,10 @@ Include as much of the following as safely possible:
 - Reproduction conditions
 - Redacted logs that do not expose sensitive data
 
-## Token Handling
+## Token handling
 
-StarMagpie GitHub tokens must be stored only in macOS Keychain. Writing tokens to SwiftData, logs, crash reports, screenshots, or plain files is treated as a security defect.
+Store GitHub tokens only in macOS Keychain. Writing tokens to SQLite, JSON archives, logs, crash reports, screenshots or plain files is a security defect.
+
+The app uses a non-synchronizing Keychain item. If the app finds a token in another StarMagpie Keychain entry during initial sign-in, it validates it with GitHub before saving it. The app only writes to and deletes its own entry.
+
+Keep authentication headers out of avatar requests, README subresources and links. Content JavaScript is disabled in the WebKit preview. Treat exported archives as private and use synthetic records in bug reports and tests.

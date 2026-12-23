@@ -1,0 +1,47 @@
+{
+  "exportedAt" : "2024-01-01T00:00:00Z",
+  "repositories" : [
+    {
+      "createdAt" : "2024-01-01T00:00:00Z",
+      "descriptionText" : "Desktop GUI for browsing public repositories",
+      "forks" : 2,
+      "fullName" : "octocat\/Atlas",
+      "htmlURL" : "https:\/\/github.com\/octocat\/Atlas",
+      "id" : 5000000001,
+      "language" : "Rust",
+      "lastViewedAt" : "2024-01-01T00:00:00Z",
+      "manualCategoryId" : "productivity",
+      "name" : "Atlas",
+      "notes" : "中文备注",
+      "ownerAvatarURL" : "https:\/\/avatars.githubusercontent.com\/u\/1?v=4",
+      "ownerLogin" : "octocat",
+      "pushedAt" : "2024-01-01T00:02:00Z",
+      "starredAt" : "2024-01-01T00:00:00Z",
+      "stars" : 10,
+      "topics" : [
+        "desktop",
+        "cpui"
+      ],
+      "updatedAt" : "2024-01-01T00:01:00Z"
+    },
+    {
+      "createdAt" : "2024-01-01T00:00:00Z",
+      "descriptionText" : "A small calendar for macOS",
+      "forks" : 2,
+      "fullName" : "octocat\/Beacon",
+      "htmlURL" : "https:\/\/github.com\/octocat\/Beacon",
+      "id" : 2,
+      "name" : "Beacon",
+      "notes" : "",
+      "ownerAvatarURL" : "https:\/\/avatars.githubusercontent.com\/u\/1?v=4",
+      "ownerLogin" : "octocat",
+      "pushedAt" : "2024-01-01T00:02:00Z",
+      "stars" : 10,
+      "topics" : [
+
+      ],
+      "updatedAt" : "2024-01-01T00:01:00Z"
+    }
+  ],
+  "schemaVersion" : 1
+}

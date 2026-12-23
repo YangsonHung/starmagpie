@@ -4,6 +4,20 @@ This project keeps a user-facing changelog. After releases, append changes by ve
 
 ## Unreleased
 
+## v0.5.0 - 2026-12-23
+
+### Added
+
+- Open the local library without signing in. Import and export StarMagpie v1 JSON archives with notes, categories and viewing dates.
+- Reuse a saved GitHub login on first launch after validation. Signing out clears the app’s token and local repositories.
+- Find language and appearance preferences in Settings (`⌘,`), available before and after sign-in.
+
+### Changed
+
+- Browse and manage Stars in a Rust and CPUI desktop app with SQLite storage and a native WebKit README preview.
+- Collapse or expand the sidebar without losing your place. The toggle stays beside the macOS window controls and respects Reduce Motion.
+- Updated the app and login icon, and added download links and checksum instructions in English and Simplified Chinese.
+
 ## v0.4.0 - 2026-07-08
 
 ### Added

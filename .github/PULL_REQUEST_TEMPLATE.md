@@ -13,8 +13,8 @@
 
 ## Checklist
 
-- [ ] I ran `xcodegen generate` after changing `project.yml`.
-- [ ] I ran `xcodebuild test -scheme StarMagpie -destination 'platform=macOS'`.
+- [ ] I ran the Cargo formatting, Clippy, test and build checks in CONTRIBUTING.md.
+- [ ] I checked the macOS packages if I changed packaging or release behavior.
 - [ ] I updated tests for changed behavior.
 - [ ] I updated both English and Simplified Chinese localization files for user-facing text.
 - [ ] I updated README or related docs when behavior changed.
