@@ -1,27 +1,43 @@
 <p align="center">
-  <img src="docs/assets/app-icon.png" width="112" alt="StarMagpie app icon">
+  <img src="docs/assets/app-icon.png" width="96" alt="StarMagpie app icon">
 </p>
 
 <h1 align="center">StarMagpie</h1>
 
-<p align="center">A local-first macOS library for searching, organizing and revisiting your GitHub Stars.</p>
-<p align="center"><strong>English</strong> | <a href="README.zh-CN.md">简体中文</a></p>
-<p align="center"><a href="https://github.com/YangsonHung/starmagpie/releases/latest"><strong>Download for macOS</strong></a> | <a href="#installation">Installation guide</a></p>
-
 <p align="center">
-  <a href="LICENSE"><img alt="GPL v3" src="https://img.shields.io/badge/License-GPLv3-blue.svg"></a>
-  <a href="https://github.com/yangsonhung/starmagpie/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/yangsonhung/starmagpie/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-black.svg">
-  <img alt="Rust 2024" src="https://img.shields.io/badge/Rust-2024-orange.svg">
-  <img alt="CPUI" src="https://img.shields.io/badge/UI-CPUI-blue.svg">
-  <img alt="SQLite" src="https://img.shields.io/badge/storage-SQLite-purple.svg">
+  <a href="https://github.com/YangsonHung/starmagpie/releases/latest"><img src="https://img.shields.io/github/v/release/YangsonHung/starmagpie" alt="Latest release"></a>
+  <a href="https://github.com/YangsonHung/starmagpie/actions/workflows/ci.yml"><img src="https://github.com/YangsonHung/starmagpie/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="GPL v3"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-black.svg" alt="macOS 14+">
+  <img src="https://img.shields.io/badge/Rust-2024-orange.svg" alt="Rust 2024">
+  <a href="https://github.com/DEEIX-AI/cpui"><img src="https://img.shields.io/badge/UI-CPUI-blue.svg" alt="CPUI"></a>
+  <img src="https://img.shields.io/badge/storage-SQLite-purple.svg" alt="SQLite">
 </p>
 
-Find repositories by name, topic or note. Use automatic categories or choose your own, then read the README without leaving the app.
+<p align="center">A GitHub Stars manager for macOS built with <a href="https://github.com/DEEIX-AI/cpui">CPUI</a> and Rust.</p>
 
-Built with Rust and [CPUI](https://github.com/DEEIX-AI/cpui), StarMagpie connects directly to GitHub. It stores repository data in SQLite and tokens in macOS Keychain. The app has no backend or remote analytics.
+<p align="center"><strong>English</strong> | <a href="README.zh-CN.md">简体中文</a></p>
 
-![The StarMagpie library with sample repositories](docs/assets/library-en.png)
+<p align="center">
+  <a href="https://github.com/YangsonHung/starmagpie/releases/latest"><strong>Download</strong></a> |
+  <a href="#installation">Installation</a> |
+  <a href="#usage">Usage</a> |
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/detail-en.webp">
+  <img width="100%" src="docs/assets/library-en.webp" alt="StarMagpie card view, search results, and a repository README with personal notes">
+</picture>
+
+## Features
+
+- **Sync your Stars** directly from GitHub while keeping local notes and manual categories.
+- **Organize repositories** with 13 automatic categories based on keywords, or assign categories manually.
+- **Search across fields** including names, descriptions, topics, languages, and notes. Filter results by category and programming language.
+- **Switch between cards and [table view](docs/assets/library-en.png)** and sort either view by name, star count, date starred, or last update.
+- **Read a repository’s README** and edit notes side by side in the [details view](docs/assets/detail-en.webp).
+- **Work offline** with saved repositories and notes. Import and export your library as JSON.
 
 ## Installation
 
@@ -60,6 +76,51 @@ Continue only if the result ends in `OK`. If verification fails, download both f
 2. Drag **StarMagpie.app** to **Applications**. If you used the DMG, eject the disk image.
 3. Open **StarMagpie** from **Applications**.
 
+If the app won't open, see [Troubleshooting](#troubleshooting).
+
+## Usage
+
+### Sync GitHub Stars
+
+StarMagpie checks macOS Keychain for a saved login at startup. If macOS requests access, confirm that StarMagpie is the requesting app. To sign in manually, follow these steps.
+
+1. Create a [classic personal access token](https://github.com/settings/tokens/new) and set an expiration date. Select `public_repo` for public repositories and unstarring. Private repositories require the broader `repo` scope. Review [GitHub’s token scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps) before granting access.
+2. Paste the token into **GitHub Token** and select **Connect GitHub**. StarMagpie validates the token before saving it and starting the first sync.
+3. Select **Sync** in the toolbar to refresh your library. **Update GitHub Token** validates the replacement and starts another sync.
+
+**Before reducing token permissions**, export any records you want to keep. A full sync removes local entries and notes for repositories the new token can no longer access.
+
+### Work offline
+
+Choose **Open Local Library** to browse saved repositories without signing in. To try the app with [sample data](tests/archive-v1.json), save the JSON file and select **Data → Import Repositories**. Imports merge into the current library. README previews require a GitHub connection.
+
+### Manage repositories
+
+- Press `⌘F` to search. Separate terms with spaces to require a match for every term. For example, `rust sqlite` can match the language and a word in your notes.
+- Select a repository to edit notes or change its category. Edits save immediately. Choose **Auto Category** to restore keyword matching or **Force Uncategorized** to keep the repository out of automatic categories.
+- Copy the link, open the repository on GitHub, or confirm **Unstar** to remove the star on GitHub. If the request fails, the local record stays in your library.
+
+### Settings
+
+Open **Settings…** from the app menu or press `⌘,`, even before signing in. Choose English or Simplified Chinese and a light or dark appearance. Both settings can follow macOS.
+
+Use the button beside the window controls to toggle the sidebar. Click again to reverse the animation. With Reduce Motion enabled, the sidebar switches immediately.
+
+## Data and privacy
+
+StarMagpie connects directly to GitHub without an intermediary server or remote analytics. It stores tokens only in macOS Keychain and keeps the SQLite library at `~/Library/Application Support/StarMagpie-Rust/library.sqlite3`.
+
+| Action | Effect on the local library |
+| --- | --- |
+| Sync | Updates repositories by GitHub ID and preserves notes, manual categories, and last viewed dates. Removes missing IDs only after all pages load successfully. |
+| Import | Adds new repositories and replaces all fields for matching IDs, including notes. Keeps repositories absent from the v1 JSON archive. |
+| Export | Includes all repositories regardless of filters. Excludes tokens and settings. Treat exported files as private. |
+| Sign out | Deletes the app’s token and all local repositories, including notes. Keeps language and appearance preferences. |
+
+README previews use system WebKit with page JavaScript disabled. Avatar and README image requests never include the GitHub API authorization header.
+
+## Troubleshooting
+
 ### If macOS blocks the first launch
 
 If macOS cannot verify the developer, confirm that the package came from this project’s GitHub Releases and passed the checksum check. If you trust the app, try opening it once, then go to **System Settings → Privacy & Security → Open Anyway** and confirm. See [Apple’s instructions](https://support.apple.com/en-us/102445).
@@ -76,34 +137,7 @@ xattr -dr com.apple.quarantine "/Applications/StarMagpie.app"
 
 Open **StarMagpie** again from **Applications**.
 
-## Using StarMagpie
-
-1. Choose **Open Local Library** to work offline, or sign in to GitHub to sync your Stars. You can import a [sample archive](tests/archive-v1.json) through the Data menu. Import merges records into the current library.
-2. Browse the table or cards. Search across names, descriptions, languages, topics and notes. All space-separated terms must match. Filter by category or programming language, then sort by Stars, starred date, update date or name in either direction.
-3. Click a repository to read its README, edit notes or override one of 13 automatic categories. Edits save immediately. Choose **Auto Category** to return to keyword matching or **Force Uncategorized** to exclude a repository from it.
-4. Copy the repository link, open GitHub or confirm **Unstar** to remove the Star on GitHub. A failed request keeps the local record.
-5. Open **Settings…** in the app menu or press `⌘,` to change the language or appearance, even before sign-in. Choose English or Simplified Chinese and light or dark appearance, or let either preference follow the system. The sidebar toggle stays next to the window controls. Click again to reverse its slide. Enable Reduce Motion in macOS to switch immediately.
-
-## Sync, archives and privacy
-
-| Action | Effect on the local library |
-| --- | --- |
-| Import a v1 JSON archive | Update matching GitHub IDs, including notes, manual categories and last viewed dates. Keep repositories absent from the archive. |
-| Export | Include every repository regardless of filters. Exclude credentials and settings. Treat exports as private. |
-| Complete a sync | Keep local edits for matching IDs. Remove repositories missing from the Stars visible to the current token. A failed page prevents the merge. |
-| Confirm sign-out | Delete the current token and local repositories, including notes. Keep language and appearance preferences. |
-
-The library is stored at `~/Library/Application Support/StarMagpie-Rust/library.sqlite3`. README previews use system WebKit with page JavaScript disabled. Avatars and README images do not receive your API authorization header.
-
-### GitHub token permissions
-
-At startup StarMagpie checks macOS Keychain for a saved login. If macOS asks for permission, confirm the requesting application is StarMagpie. You can sign in manually if the saved login is unavailable.
-
-Open [classic token settings](https://github.com/settings/tokens/new), set an expiration and select the scopes you need. For public Stars and unstarring, use `public_repo`. Private repositories require `repo`, which grants broader access. Review [GitHub's scope descriptions](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps) before granting access.
-
-Paste the token into the app’s secure field. **Update GitHub Token** validates the replacement before saving and starts a sync. Reducing access can remove now-invisible repositories and their local notes. Never share tokens in issues or screenshots.
-
-## Development and packaging
+## Development
 
 ### Run from source
 
@@ -131,6 +165,8 @@ The packaging script builds for the host architecture. It writes `StarMagpie.app
 
 The [release workflow](.github/workflows/release-unsigned.yml) builds and verifies packages. A tag matching `v<Cargo version>` publishes them to GitHub Releases. See [Contributing](CONTRIBUTING.md) for the interactive release script and local checks.
 
+### Project structure
+
 | Location | Purpose |
 | --- | --- |
 | [Cargo.toml](Cargo.toml), [Cargo.lock](Cargo.lock) | Package metadata and locked dependencies |
@@ -138,8 +174,14 @@ The [release workflow](.github/workflows/release-unsigned.yml) builds and verifi
 | [locales/](locales/) | English and Simplified Chinese Fluent catalogs |
 | [macos/](macos/) | Bundle metadata and icon set |
 | [tests/](tests/) | Synthetic v1 archive fixture used by the Rust tests |
-| [docs/](docs/architecture.md) | Architecture, README rendering and [UI checks](docs/features/library.md) |
+| [docs/](docs/) | [Architecture](docs/architecture.md), [README rendering](docs/features/show-readme-in-detail.md), and [UI checks](docs/features/library.md) |
 
-## Contributing and license
+## Contributing
 
-Read the [contribution guide](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md), [security policy](SECURITY.md) and [support policy](SUPPORT.md). StarMagpie is licensed under the [GNU General Public License v3.0](LICENSE).
+Report bugs, request features, or ask questions in [GitHub Issues](https://github.com/YangsonHung/starmagpie/issues). See [Support](SUPPORT.md) for details.
+
+Before opening a pull request, read the [contribution guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately using the [security policy](SECURITY.md). Never include tokens or private repository data in issues, logs, or screenshots.
+
+## License
+
+StarMagpie is licensed under the [GNU General Public License v3.0](LICENSE).
