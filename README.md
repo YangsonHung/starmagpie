@@ -9,12 +9,12 @@
   <a href="https://github.com/YangsonHung/starmagpie/actions/workflows/ci.yml"><img src="https://github.com/YangsonHung/starmagpie/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="GPL v3"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-black.svg" alt="macOS 14+">
-  <img src="https://img.shields.io/badge/Rust-2024-orange.svg" alt="Rust 2024">
+  <a href="https://github.com/rust-lang/rust"><img src="https://img.shields.io/badge/Rust-2024-orange.svg" alt="Rust 2024"></a>
   <a href="https://github.com/DEEIX-AI/cpui"><img src="https://img.shields.io/badge/UI-CPUI-blue.svg" alt="CPUI"></a>
   <img src="https://img.shields.io/badge/storage-SQLite-purple.svg" alt="SQLite">
 </p>
 
-<p align="center">A GitHub Stars manager for macOS built with <a href="https://github.com/DEEIX-AI/cpui">CPUI</a> and Rust.</p>
+<p align="center">A GitHub Stars manager for macOS built with <a href="https://github.com/DEEIX-AI/cpui">CPUI</a> and <a href="https://github.com/rust-lang/rust">Rust</a>.</p>
 
 <p align="center"><strong>English</strong> | <a href="README.zh-CN.md">简体中文</a></p>
 

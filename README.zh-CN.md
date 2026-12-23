@@ -9,12 +9,12 @@
   <a href="https://github.com/YangsonHung/starmagpie/actions/workflows/ci.yml"><img src="https://github.com/YangsonHung/starmagpie/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="GPL v3"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-black.svg" alt="macOS 14+">
-  <img src="https://img.shields.io/badge/Rust-2024-orange.svg" alt="Rust 2024">
+  <a href="https://github.com/rust-lang/rust"><img src="https://img.shields.io/badge/Rust-2024-orange.svg" alt="Rust 2024"></a>
   <a href="https://github.com/DEEIX-AI/cpui"><img src="https://img.shields.io/badge/UI-CPUI-blue.svg" alt="CPUI"></a>
   <img src="https://img.shields.io/badge/storage-SQLite-purple.svg" alt="SQLite">
 </p>
 
-<p align="center">StarMagpie 是一款基于 <a href="https://github.com/DEEIX-AI/cpui">CPUI</a> 和 Rust 构建的 GitHub Stars 管理工具，适用于 macOS。</p>
+<p align="center">StarMagpie 是一款基于 <a href="https://github.com/DEEIX-AI/cpui">CPUI</a> 和 <a href="https://github.com/rust-lang/rust">Rust</a> 构建的 GitHub Stars 管理工具，适用于 macOS。</p>
 
 <p align="center"><a href="README.md">English</a> | <strong>简体中文</strong></p>
 
