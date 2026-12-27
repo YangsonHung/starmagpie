@@ -6,7 +6,6 @@
 
 <p align="center">
   <a href="https://github.com/YangsonHung/starmagpie/releases/latest"><img src="https://img.shields.io/github/v/release/YangsonHung/starmagpie" alt="最新版本"></a>
-  <a href="https://github.com/YangsonHung/starmagpie/actions/workflows/ci.yml"><img src="https://github.com/YangsonHung/starmagpie/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="GPL v3"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-black.svg" alt="macOS 14+">
   <a href="https://github.com/rust-lang/rust"><img src="https://img.shields.io/badge/Rust-2024-orange.svg" alt="Rust 2024"></a>
@@ -32,7 +31,8 @@
 
 ## 主要功能
 
-- **同步 GitHub Stars**，更新仓库信息时保留本地备注和手动分类。
+- **在工具栏切换 GitHub 账号**，每个账号独立保存数据库、备注、分类、浏览偏好和同步频率。
+- **手动或定时同步 GitHub Stars**，保留仍在星标列表中的仓库备注和手动分类。
 - **按关键词自动分类**，内置 13 种分类，支持手动调整。
 - **跨字段搜索**仓库名、描述、主题、编程语言和个人备注，还可按分类和语言筛选结果。
 - **切换卡片和[列表视图](docs/assets/library-zh.png)**，两种视图均可按名称、星标数、加星时间或更新时间排序。
@@ -87,14 +87,16 @@ shasum -a 256 -c StarMagpie-unsigned.zip.sha256
 StarMagpie 启动时会检查 macOS 钥匙串中保存的登录信息。若系统请求授权，请确认请求来自 StarMagpie。首次手动登录时，按以下步骤操作。
 
 1. 打开 [GitHub Classic Token 设置](https://github.com/settings/tokens/new)，创建个人访问令牌并设置有效期。同步公开仓库和取消 Star 可使用 `public_repo`。访问私有仓库需要权限更广的 `repo`。授权前请查看 [GitHub 权限说明](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)。
-2. 在「GitHub Token」输入框粘贴令牌，点击「连接 GitHub」。应用验证通过后会保存令牌并开始首次同步。
-3. 在工具栏点击「同步」刷新仓库列表。选择「更新 GitHub Token」更换令牌后，应用会先验证新令牌，再重新同步。
+2. 在「GitHub Token」输入框粘贴令牌，点击「连接 GitHub」。应用验证通过后会保存令牌。首次添加账号时会立即同步一次。
+3. 在工具栏点击「同步」刷新当前账号。在「设置 → 账户」中添加账号或更新令牌。新令牌必须属于同一个 GitHub 用户。重新登录或更新令牌后沿用该账号的同步设置。
+
+自动同步默认关闭。在「同步与网络」中可选择仅在启动时同步，或每 15 分钟至每天定时同步。只有当前账号会自动同步。切回已到期的账号时只补一次，退出应用后停止定时同步。
 
 **缩小令牌权限前，请先导出需要保留的记录。** 完整同步会删除新令牌无法访问的仓库在本机的记录和备注。
 
 ### 离线使用
 
-选择「打开本地仓库」，无需登录即可浏览已保存的仓库。也可以下载[示例归档](tests/archive-v1.json)，通过「数据 → 导入仓库」将示例数据合并到当前库。预览 README 需要连接 GitHub。
+选择「打开本地仓库」进入独立的离线本地库。升级前的记录保留在这里。可在工具栏切换库，库间数据迁移通过手动导出和导入 v1 JSON 归档完成。也可以下载[示例归档](tests/archive-v1.json)，通过「数据 → 导入仓库」将示例数据合并到当前库。预览 README 需要连接 GitHub。
 
 ### 管理仓库
 
@@ -104,22 +106,30 @@ StarMagpie 启动时会检查 macOS 钥匙串中保存的登录信息。若系�
 
 ### 设置
 
-在应用菜单中选择「设置…」或按 `⌘,`，登录前后均可使用。语言可选英文或简体中文，外观可选浅色或深色，两项均可跟随系统。
+在应用菜单中选择「设置…」或按 `⌘,`，登录前后均可使用。修改立即生效，重启后保留。
+
+- 「通用」设置语言和启动时打开的库。「外观」设置深浅模式、强调色、界面字号与密度。语言和外观均可跟随系统。
+- 「仓库浏览」选择卡片显示字段。各库分别记住视图、排序、侧栏宽度与显隐。重新打开时清空搜索词、分类和编程语言筛选。
+- 「阅读体验」设置 README 加载方式、字号、远程图片和备注是否默认展开。
+- 「同步与网络」按账号设置自动同步频率。应用请求可跟随系统代理或直连。README 图片由 WebKit 加载，外链由默认浏览器打开。
+- 「数据管理」可导入导出当前库、重新加载头像、分别恢复全局或当前库的偏好。恢复偏好会保留仓库记录和凭据。
+- 「账户」管理登录、令牌和账号移除。「关于」可手动检查更新，前往 GitHub Releases 下载，查看许可或提交反馈。
 
 点击窗口控制按钮旁的开关可收起或展开侧栏。动画过程中再次点击可反向切换。开启 macOS「减少动态效果」后，侧栏会立即切换。
 
 ## 数据与隐私
 
-StarMagpie 直接连接 GitHub，无需中转服务器，也不收集远程统计数据。令牌仅保存在 macOS 钥匙串中。SQLite 数据库位于 `~/Library/Application Support/StarMagpie-Rust/library.sqlite3`。
+StarMagpie 直接连接 GitHub，无需中转服务器，也不收集远程统计数据。令牌仅保存在 macOS 钥匙串中。数据目录为 `~/Library/Application Support/StarMagpie-Rust/`。离线本地库保留在 `library.sqlite3`，各 GitHub 账号使用 `accounts/<数字用户 ID>.sqlite3`。应用按库隔离访问，SQLite 文件本身未加密。
 
-| 操作 | 对本地库的影响 |
+| 操作 | 对所选库的影响 |
 | --- | --- |
 | 同步 | 按 GitHub 仓库 ID 更新信息，保留备注、手动分类和最后查看时间。仅在所有分页均加载成功后，才会移除星标列表中已不存在的仓库。 |
 | 导入 | 从 v1 JSON 归档添加新仓库，覆盖相同 ID 的全部字段，包括备注。保留归档中没有的仓库。 |
 | 导出 | 导出全部仓库，不受筛选条件影响。不含令牌和设置。请妥善保管归档。 |
-| 退出登录 | 删除应用保存的令牌和全部本地仓库记录，包括备注。保留语言和外观设置。 |
+| 退出登录 | 移除该账号在本机的令牌，保留数据库。在应用中再次访问需重新登录同一账号。 |
+| 从本机移除 | 确认后删除该账号的令牌、数据库与偏好，其他库和 GitHub 星标不受影响。 |
 
-README 预览使用系统 WebKit，页面脚本已禁用。头像和 README 图片请求不会携带 GitHub API 认证头。
+README 预览使用系统 WebKit，页面脚本已禁用。头像、README 图片和公开版本检查请求不会携带 GitHub API 认证头。
 
 ## 故障排查
 
@@ -165,7 +175,7 @@ cargo build --locked
 
 打包脚本按本机架构构建，将 `StarMagpie.app`、`StarMagpie-unsigned.dmg`、`StarMagpie-unsigned.zip` 及两个 SHA-256 校验文件写入 `dist/<Cargo 版本号>/`。本地构建时，在这个目录运行对应的 `shasum` 命令，然后按[安装步骤](#安装与启动)操作。
 
-[发布工作流](.github/workflows/release-unsigned.yml)构建并校验安装包。推送与 Cargo 版本匹配的 `v<版本号>` 标签后，工作流会将产物发布到 GitHub Releases。交互式发布脚本和本地检查见[贡献指南](CONTRIBUTING.md)。
+维护者在本机完成 macOS 构建和校验，再通过 GitHub CLI 上传安装包。仅推送标签不会自动发布。详见[本地发布流程](CONTRIBUTING.md#maintainer-release-workflow)。
 
 ### 项目结构
 

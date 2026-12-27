@@ -2,7 +2,7 @@ use super::browser::{Action, Avatars, chip};
 use super::{Job, Session, StarMagpie, format, report};
 use crate::github::{self, GitHub};
 use crate::library::{CATEGORIES, Repository, UNCATEGORIZED};
-use crate::readme::Preview;
+use crate::readme::{Preview, Style};
 use crate::store;
 use cpui::{IconName as Icon, Key, Place, Ui, t};
 
@@ -16,6 +16,7 @@ pub(super) struct Detail {
 
 enum Readme {
     Offline,
+    Waiting,
     Loading(Job<Option<String>>),
     Empty,
     Failed(github::Error),
@@ -34,7 +35,14 @@ impl Readme {
         Self::Loading(Job::start(ui, move || api.readme(&name)))
     }
 
-    fn show(&mut self, ui: &mut Ui<'_>, api: Option<&GitHub>, name: &str, visible: bool) {
+    fn show(
+        &mut self,
+        ui: &mut Ui<'_>,
+        api: Option<&GitHub>,
+        name: &str,
+        visible: bool,
+        style: Style,
+    ) {
         if let Self::Loading(job) = self
             && let Some(result) = job.poll()
         {
@@ -60,6 +68,11 @@ impl Readme {
                 .children_with_response(|ui| match self {
                     Self::Offline => {
                         ui.text(t!("readme-offline")).muted();
+                    }
+                    Self::Waiting => {
+                        if ui.button(t!("load-readme")).clicked() {
+                            *self = Self::load(ui, api, name);
+                        }
                     }
                     Self::Loading(_) => {
                         ui.spinner();
@@ -96,9 +109,10 @@ impl Readme {
                     return;
                 }
                 let result = match preview {
-                    Some(view) => view.update(rect, name, html, visible, ui.theme().is_dark()),
-                    None if visible => Preview::new(ui, rect, name, html, ui.theme().is_dark())
-                        .map(|view| *preview = Some(view)),
+                    Some(view) => view.update(rect, name, html, visible, style),
+                    None if visible => {
+                        Preview::new(ui, rect, name, html, style).map(|view| *preview = Some(view))
+                    }
                     None => Ok(()),
                 };
                 if result.is_err() {
@@ -111,18 +125,44 @@ impl Readme {
 }
 
 impl StarMagpie {
+    pub(super) fn unsaved(&self) -> bool {
+        self.detail.as_ref().is_some_and(|detail| detail.unsaved)
+    }
+
+    pub(super) fn update_detail_preferences(&mut self, prefs: &crate::preferences::Library) {
+        if let Some(detail) = &mut self.detail {
+            if self.prefs.expand_notes != prefs.expand_notes {
+                detail.expanded = prefs.expand_notes;
+            }
+            if self.prefs.load_readme
+                && !prefs.load_readme
+                && matches!(detail.readme, Readme::Loading(_))
+            {
+                detail.readme = Readme::Waiting;
+            }
+        }
+    }
+
     pub(super) fn open_detail(&mut self, ui: &mut Ui<'_>, index: usize) {
         ui.close_toast("status");
         let repo = &mut self.repos[index];
         repo.last_viewed_at = Some(store::now());
-        let result = self.store.save(repo);
+        let result = self
+            .account_store
+            .as_ref()
+            .unwrap_or(&self.store)
+            .save(repo);
         let api = (self.session == Session::Online).then_some(&self.api);
         self.detail = Some(Detail {
             id: repo.id,
             full_name: repo.full_name.clone(),
-            expanded: false,
+            expanded: self.prefs.expand_notes,
             unsaved: result.is_err(),
-            readme: Readme::load(ui, api, &repo.full_name),
+            readme: if api.is_some() && !self.prefs.load_readme {
+                Readme::Waiting
+            } else {
+                Readme::load(ui, api, &repo.full_name)
+            },
         });
         if let Err(error) = result {
             report(ui, error);
@@ -143,8 +183,20 @@ impl StarMagpie {
         let api = (self.session == Session::Online).then_some(&self.api);
         if detail.full_name != repo.full_name {
             detail.full_name.clone_from(&repo.full_name);
+            detail.readme = if api.is_some() && !self.prefs.load_readme {
+                Readme::Waiting
+            } else {
+                Readme::load(ui, api, &repo.full_name)
+            };
+        }
+        if matches!(detail.readme, Readme::Waiting) && self.prefs.load_readme {
             detail.readme = Readme::load(ui, api, &repo.full_name);
         }
+        let style = Style {
+            dark: ui.theme().is_dark(),
+            size: self.prefs.reading_size,
+            remote_images: self.prefs.remote_images,
+        };
 
         let (width, height) = ui.window_size();
         let theme = ui.theme();
@@ -165,7 +217,11 @@ impl StarMagpie {
                     .shadow(38, 12, theme.shadow)
                     .overflow_hidden()
                     .children_with_response(|ui| {
-                        let busy = self.pending.is_some() || api.is_none();
+                        let busy = self.pending.is_some()
+                            || self.account_action.is_some()
+                            || self.file_dialog.is_some()
+                            || api.is_none()
+                            || detail.unsaved;
                         (action, close) = header(ui, repo, &mut self.avatars, api, busy);
                         ui.separator();
                         ui.row().fill().items_start().children(|ui| {
@@ -189,7 +245,13 @@ impl StarMagpie {
                                     }
                                     statistics(ui, repo);
                                     metadata(ui, repo);
-                                    changed = editor(ui, repo, &mut detail.expanded);
+                                    let switching = self.account_action.is_some()
+                                        || (self.pending.is_some() && !self.syncing);
+                                    ui.column().w_fill().gap(18).disabled(switching).children(
+                                        |ui| {
+                                            changed = editor(ui, repo, &mut detail.expanded);
+                                        },
+                                    );
                                     if detail.unsaved {
                                         ui.text(t!("error-storage")).text_color(theme.danger);
                                         changed |= ui.button(t!("retry")).clicked();
@@ -197,14 +259,19 @@ impl StarMagpie {
                                 });
                             ui.column().w(1).h_fill().bg(theme.border).children(|_| {});
                             let visible = !confirming && !matches!(action, Some(Action::Unstar));
-                            detail.readme.show(ui, api, &repo.full_name, visible);
+                            detail.readme.show(ui, api, &repo.full_name, visible, style);
                         });
                     });
             });
 
         close |= !confirming && (scrim.clicked() || ui.key_pressed(Key::Escape));
         if changed || (close && detail.unsaved) {
-            match self.store.save(repo) {
+            match self
+                .account_store
+                .as_ref()
+                .unwrap_or(&self.store)
+                .save(repo)
+            {
                 Ok(()) => detail.unsaved = false,
                 Err(error) => {
                     detail.unsaved = true;

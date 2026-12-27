@@ -4,6 +4,20 @@ This project keeps a user-facing changelog. After releases, append changes by ve
 
 ## Unreleased
 
+## v0.6.0 - 2026-12-27
+
+### Settings and accounts
+
+- Press `⌘,` to open the new eight-section Settings window. Customize appearance, text size, layout density, card fields and README loading.
+- Switch GitHub accounts from the toolbar. Each account has a separate SQLite library, notes, manual categories and browsing preferences.
+- Choose a sync schedule for the active account. Automatic sync is off by default. Check for new versions manually in About.
+
+### Upgrading from v0.5.0
+
+- Your existing repositories and notes stay in **Local Library**. Use v1 JSON export and import to move records to an account. Import replaces all fields for matching repositories.
+- A new account syncs once. A full sync removes records and notes for repositories that GitHub no longer returns, including repositories outside the token’s permissions.
+- Signing out keeps the account database on this Mac. Sign back in with the same account to access it. **Remove from Mac** deletes the selected account’s data after confirmation.
+
 ## v0.5.0 - 2026-12-23
 
 ### Added

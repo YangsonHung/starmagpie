@@ -19,15 +19,16 @@ What this script does:
   1. Sets the Cargo package version and macOS bundle build number.
   2. Refreshes Cargo.lock and checks formatting and Clippy.
   3. Runs the Rust tests.
-  4. Builds unsigned DMG and ZIP packages.
-  5. Shows git status and diff summary.
-  6. Asks before staging and committing changes.
+  4. Shows git status and diff summary.
+  5. Asks before staging and committing changes.
+  6. Builds and verifies the local DMG and ZIP from the committed source.
   7. Asks before pushing the current branch.
   8. Asks before creating and pushing the release tag.
+  9. Publishes the verified local packages to GitHub Releases after confirmation.
 
 Notes:
   - Push uses /usr/bin/git so macOS Keychain credentials work in Codex environments.
-  - Pushing tag v<version> triggers the Release Unsigned Build GitHub workflow.
+  - Sign in with gh and add a matching ## v<version> entry to CHANGELOG.md first.
 EOF
 }
 
@@ -87,6 +88,17 @@ cd "$ROOT_DIR"
 
 require_command cargo
 require_command plutil
+require_command gh
+
+REPO="$(gh repo view "$(git remote get-url --push origin)" --json nameWithOwner --jq '.nameWithOwner')"
+NOTES="$(awk -v tag="$TAG" '
+  /^## / { if (found) exit; found = ($2 == tag); next }
+  found { print }
+' CHANGELOG.md)"
+if [[ -z "$NOTES" ]]; then
+  echo "Add release notes for $TAG to CHANGELOG.md first." >&2
+  exit 1
+fi
 
 CURRENT_BRANCH="$(git branch --show-current)"
 if [[ -z "$CURRENT_BRANCH" ]]; then
@@ -106,7 +118,8 @@ if git rev-parse "$TAG" >/dev/null 2>&1; then
   exit 1
 fi
 
-if "$SYSTEM_GIT" ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+remote_tag="$("$SYSTEM_GIT" ls-remote --tags origin "refs/tags/$TAG")"
+if [[ -n "$remote_tag" ]]; then
   echo "Remote tag already exists on origin: $TAG" >&2
   exit 1
 fi
@@ -121,9 +134,8 @@ cargo check
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
-
-echo "Building unsigned release packages..."
-./scripts/package-unsigned.sh
+cargo build --locked
+MACOSX_DEPLOYMENT_TARGET=14.0 cargo test --release --locked
 
 echo
 echo "Current changes:"
@@ -144,26 +156,63 @@ else
   exit 0
 fi
 
+if [[ -n "$(git status --porcelain)" ]]; then
+  echo "The working tree changed. Review it before releasing." >&2
+  exit 1
+fi
+
+echo "Building and verifying the local packages for $TAG..."
+RELEASE_COMMIT="$(git rev-parse HEAD)"
+./scripts/package-unsigned.sh
+OUTPUT="dist/$VERSION"
+APP="$OUTPUT/$APP_NAME.app/Contents"
+[[ "$(plutil -extract CFBundleShortVersionString raw "$APP/Info.plist")" == "$VERSION" ]]
+[[ "$(plutil -extract CFBundleVersion raw "$APP/Info.plist")" == "$BUILD" ]]
+ARCH="$(lipo -archs "$APP/MacOS/$APP_NAME")"
+
+if [[ "$(git rev-parse HEAD)" != "$RELEASE_COMMIT" || -n "$(git status --porcelain)" ]]; then
+  echo "The source changed during packaging. Stop before pushing." >&2
+  exit 1
+fi
+
 if confirm "Push branch '$CURRENT_BRANCH' to origin?"; then
-  "$SYSTEM_GIT" push origin "$CURRENT_BRANCH"
+  "$SYSTEM_GIT" push origin "$RELEASE_COMMIT:refs/heads/$CURRENT_BRANCH"
 else
   echo "Stopped before branch push."
   exit 0
 fi
 
 if confirm "Create annotated tag '$TAG'?"; then
-  git tag -a "$TAG" -m "$APP_NAME $TAG"
+  git tag -a "$TAG" "$RELEASE_COMMIT" -m "$APP_NAME $TAG"
 else
   echo "Stopped before tag creation."
   exit 0
 fi
 
-if confirm "Push tag '$TAG' to origin and trigger the release workflow?"; then
+if confirm "Push tag '$TAG' to origin?"; then
   "$SYSTEM_GIT" push origin "$TAG"
 else
   echo "Tag '$TAG' exists locally but was not pushed."
   exit 0
 fi
 
-echo "Release tag pushed: $TAG"
-echo "GitHub Actions will build and attach unsigned packages to the GitHub Release."
+if ! confirm "Publish the local $ARCH packages for $TAG to $REPO?"; then
+  echo "Pushed $TAG without publishing a release."
+  exit 0
+fi
+
+cd "$OUTPUT"
+shasum -a 256 -c StarMagpie-unsigned.{dmg,zip}.sha256
+gh release create "$TAG" --repo "$REPO" --verify-tag --latest \
+  --title "$APP_NAME $VERSION" --notes-file - \
+  StarMagpie-unsigned.{dmg,zip} StarMagpie-unsigned.{dmg,zip}.sha256 <<EOF
+**macOS 14 or later | $ARCH | Build $BUILD**
+
+$NOTES
+
+### Installation
+
+Download the DMG or ZIP and its matching SHA-256 file. These packages use an ad-hoc signature without Developer ID signing or Apple notarization.
+
+[Installation guide](https://github.com/$REPO/blob/$TAG/README.md#installation) | [中文安装指南](https://github.com/$REPO/blob/$TAG/README.zh-CN.md#安装)
+EOF

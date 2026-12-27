@@ -1,6 +1,7 @@
 use super::{Job, Session, StarMagpie, format};
 use crate::github::GitHub;
 use crate::library::{CATEGORIES, Filter, Repository, Sort, UNCATEGORIZED};
+use crate::preferences::{Global, Library};
 use crate::readme;
 use cpui::{
     Bitmap, Color, CursorIcon, FileDialog, Font, IconName as Icon, Motion, TableColumn, Ui, t,
@@ -94,10 +95,10 @@ impl StarMagpie {
             Color::hex(0xedeef1)
         };
         let left = toggle_left(ui);
-        let target = if self.sidebar_visible { 1. } else { 0. };
+        let target = if self.prefs.sidebar_visible { 1. } else { 0. };
         let motion = Motion::new(0.2).cubic_bezier(0.25, 0.1, 0.25, 1.);
         let progress = ui.animate_with("sidebar", target, motion);
-        let full = self.sidebar_width + SPLITTER_WIDTH;
+        let full = self.prefs.sidebar_width + SPLITTER_WIDTH;
         let visible = (full * progress).round();
         let controls_end = left + TOGGLE_SIZE;
         let mut button = theme;
@@ -114,7 +115,7 @@ impl StarMagpie {
                     .absolute()
                     .left(visible - full)
                     .inset_y(0)
-                    .w(self.sidebar_width)
+                    .w(self.prefs.sidebar_width)
                     .bg(sidebar_color)
                     .children(|_| {});
                 // Keep the divider clear of the stationary button as it slides past.
@@ -143,7 +144,7 @@ impl StarMagpie {
         // Slide the split as a unit. Its left pane keeps the user's width,
         // and the library keeps its widget IDs and scroll position throughout.
         let hidden = full - visible;
-        let mut width = self.sidebar_width;
+        let mut width = self.prefs.sidebar_width;
         ui.column().fill().ml(-hidden).children(|ui| {
             ui.resizable(&mut width)
                 .min(220)
@@ -156,19 +157,19 @@ impl StarMagpie {
                 })
                 .second(|ui| self.library(ui, visible));
         });
-        if progress == 1. && self.sidebar_width != width {
-            self.sidebar_width = width;
+        if progress == 1. && self.prefs.sidebar_width != width {
+            self.prefs.sidebar_width = width;
             ui.request_repaint();
         }
         if toggle {
-            self.sidebar_visible = !self.sidebar_visible;
+            self.prefs.sidebar_visible = !self.prefs.sidebar_visible;
             #[cfg(target_os = "macos")]
             if objc2_app_kit::NSWorkspace::sharedWorkspace()
                 .accessibilityDisplayShouldReduceMotion()
             {
                 ui.animate_with(
                     "sidebar",
-                    if self.sidebar_visible { 1. } else { 0. },
+                    if self.prefs.sidebar_visible { 1. } else { 0. },
                     Motion::new(0.),
                 );
             }
@@ -254,13 +255,13 @@ impl StarMagpie {
                     let offline = self.repos.is_empty() && self.session == Session::Local;
                     if offline {
                         if ui.button(t!("import")).clicked() {
-                            choose_import(ui);
+                            self.choose_archive(ui, true);
                         }
                     } else {
                         ui.text(t!(hint)).muted();
                     }
                 });
-            } else if self.cards {
+            } else if self.prefs.cards {
                 self.grid(ui, sidebar);
             } else {
                 self.table(ui);
@@ -269,7 +270,7 @@ impl StarMagpie {
     }
 
     fn toolbar(&mut self, ui: &mut Ui<'_>) {
-        let busy = self.pending.is_some();
+        let busy = self.busy() || self.account_action.is_some();
         let right = ui.title_bar_insets().right + 10.;
         ui.row().fill().pl(14).pr(right).gap(8).children(|ui| {
             ui.heading(t!("stars")).text_size(15).font_semibold();
@@ -288,41 +289,40 @@ impl StarMagpie {
                     .disabled(self.repos.is_empty())
                     .clicked()
                 {
-                    let dialog = FileDialog::save_file()
-                        .file_name("StarMagpie-Repositories.json")
-                        .filter("JSON", &["json"]);
-                    ui.show_file_dialog("export", dialog);
+                    self.choose_archive(ui, false);
                 }
                 if ui.menu_item(t!("import")).icon(Icon::Download).clicked() {
-                    choose_import(ui);
+                    self.choose_archive(ui, true);
                 }
             });
             if self.session == Session::Online {
-                ui.row()
-                    .rounded_full()
-                    .bg_muted()
-                    .px(4)
-                    .gap(4)
-                    .children(|ui| {
-                        let label = if busy { "syncing" } else { "sync" };
-                        if icon_button(ui, label, Icon::Refresh, busy) {
-                            self.sync(ui);
-                        }
-                        if icon_button(ui, "update-token", Icon::Key, busy) {
-                            ui.open_dialog("token");
-                        }
-                        if busy {
-                            ui.spinner().size(14);
-                        }
-                        if icon_button(ui, "sign-out", Icon::LogOut, busy) {
-                            ui.open_dialog("sign-out");
-                        }
-                    });
-            } else if ui.button(t!("connect")).primary().clicked() {
-                ui.close_toast("status");
-                self.session = Session::Login;
+                let label = if self.syncing { "syncing" } else { "sync" };
+                if icon_button(ui, label, Icon::Refresh, busy) {
+                    self.sync(ui);
+                }
+                if self.syncing {
+                    ui.spinner().size(14);
+                }
             }
+            self.account_menu(ui);
         });
+    }
+
+    pub(super) fn choose_archive(&mut self, ui: &mut Ui<'_>, import: bool) {
+        if self.busy() || self.detail.is_some() {
+            return;
+        }
+        self.file_dialog = Some((ui.window(), self.api.account_id));
+        if import {
+            ui.show_file_dialog("import", FileDialog::open_file().filter("JSON", &["json"]));
+        } else {
+            ui.show_file_dialog(
+                "export",
+                FileDialog::save_file()
+                    .file_name("StarMagpie-Repositories.json")
+                    .filter("JSON", &["json"]),
+            );
+        }
     }
 
     fn filters(&mut self, ui: &mut Ui<'_>) {
@@ -336,10 +336,7 @@ impl StarMagpie {
                 .w_fill()
                 .small()
                 .response();
-            if self.detail.is_none()
-                && !ui.is_dialog_open("token")
-                && ui.shortcut_pressed(cpui::Shortcut::command('f'))
-            {
+            if self.detail.is_none() && ui.shortcut_pressed(cpui::Shortcut::command('f')) {
                 ui.focus(&search);
             }
             let mut changed = search.changed();
@@ -368,7 +365,7 @@ impl StarMagpie {
             segments.surface = segments.accent;
             segments.foreground = segments.accent_foreground;
             ui.with_theme(segments, |ui| {
-                ui.segmented(&mut self.cards)
+                ui.segmented(&mut self.prefs.cards)
                     .small()
                     .aria_label(t!("view"))
                     .children(|g| {
@@ -401,7 +398,7 @@ impl StarMagpie {
         let table = ui
             .table(&columns, self.rows.len())
             .selected(&mut selected)
-            .row_height(44)
+            .row_height(if self.global.compact { 39. } else { 44. } * self.global.size.scale())
             .h_fill()
             .show(|row, i| {
                 let repo = &self.repos[self.rows[i]];
@@ -434,11 +431,25 @@ impl StarMagpie {
         let columns = (((width + 16.) / 296.).floor() as usize).max(1);
         let card_width = ((width + 16.) / columns as f32 - 16.).min(360.);
         let online = self.session == Session::Online;
+        let prefs = self.prefs;
+        let gap = card_gap(self.global);
+        let scale = self.global.size.scale();
+        let mut height = 16. + 2. * (gap + 2.) + (36. + gap + 28.) * scale;
+        if prefs.description {
+            height += 52. * scale + gap;
+        }
+        if prefs.topics {
+            height += 23. * scale + gap;
+        }
+        if prefs.stars || prefs.updated {
+            height += 19. * scale + 2. * gap;
+        }
+        let busy = self.busy() || self.account_action.is_some();
         let mut clicked = None;
         ui.column().fill().py(10).children(|ui| {
             let list = ui
                 .list(self.rows.len().div_ceil(columns))
-                .row_height(282)
+                .row_height(height.ceil())
                 .fill()
                 .show(|ui, row| {
                     ui.row().fill().px(18).py(8).gap(16).children(|ui| {
@@ -449,10 +460,14 @@ impl StarMagpie {
                                 card(
                                     ui,
                                     repo,
-                                    card_width,
                                     &mut self.avatars,
                                     api,
-                                    self.pending.is_some(),
+                                    CardStyle {
+                                        width: card_width,
+                                        prefs,
+                                        global: self.global,
+                                    },
+                                    busy,
                                 )
                             });
                             if let Some(action) = action {
@@ -487,6 +502,11 @@ impl StarMagpie {
     }
 
     pub(super) fn action(&mut self, ui: &mut Ui<'_>, index: usize, action: Action) {
+        if matches!(action, Action::Unstar)
+            && (self.busy() || self.unsaved() || self.account_action.is_some())
+        {
+            return;
+        }
         let repo = &self.repos[index];
         match action {
             Action::Details => self.open_detail(ui, index),
@@ -505,10 +525,6 @@ impl StarMagpie {
             }
         }
     }
-}
-
-fn choose_import(ui: &mut Ui<'_>) {
-    ui.show_file_dialog("import", FileDialog::open_file().filter("JSON", &["json"]));
 }
 
 fn icon_button(ui: &mut Ui<'_>, label: &str, icon: Icon, disabled: bool) -> bool {
@@ -597,21 +613,38 @@ fn sort_menu(ui: &mut Ui<'_>, filter: &mut Filter) -> bool {
     changed
 }
 
+fn card_gap(global: Global) -> f32 {
+    if global.compact { 8. } else { 14. }
+}
+
+struct CardStyle {
+    width: f32,
+    prefs: Library,
+    global: Global,
+}
+
 fn card(
     ui: &mut Ui<'_>,
     repo: &Repository,
-    width: f32,
     avatars: &mut Avatars,
     api: Option<&GitHub>,
+    style: CardStyle,
     busy: bool,
 ) -> Option<Action> {
+    let CardStyle {
+        width,
+        prefs,
+        global,
+    } = style;
+    let gap = card_gap(global);
+    let scale = global.size.scale();
     let theme = ui.theme();
     let (action, response) = ui
         .column()
         .w(width)
         .h_fill()
-        .p(16)
-        .gap(14)
+        .p(gap + 2.)
+        .gap(gap)
         .rounded(8)
         .bg_surface()
         .border(1, theme.border)
@@ -622,7 +655,9 @@ fn card(
         })
         .children_with_response(|ui| {
             ui.row().w_fill().gap(10).children(|ui| {
-                avatars.show(ui, api, repo, 34);
+                if prefs.avatar {
+                    avatars.show(ui, api, repo, 34);
+                }
                 ui.column().w_fill().gap(2).children(|ui| {
                     ui.text(&repo.name).w_fill().truncate().font_bold();
                     ui.text(&repo.owner_login)
@@ -633,40 +668,50 @@ fn card(
                 });
             });
             let action = quick_actions(ui, busy || api.is_none());
-            ui.column().w_fill().h(52).children(|ui| {
-                ui.text(format::description(repo))
-                    .w_fill()
-                    .text_size(12)
-                    .line_height(16)
-                    .line_clamp(3);
-            });
-            ui.row().w_fill().gap(6).children(|ui| {
-                if repo.topics.is_empty() {
-                    chip(ui, &format::category_name(repo.category()), width - 34.);
-                } else {
-                    let topics = &repo.topics[..repo.topics.len().min(3)];
-                    let mut remaining = width - 34.;
-                    for (i, topic) in topics.iter().enumerate() {
-                        let max_width = remaining - 48. * (topics.len() - i - 1) as f32;
-                        remaining -= chip(ui, topic, max_width) + 6.;
+            if prefs.description {
+                ui.column().w_fill().h(52. * scale).children(|ui| {
+                    ui.text(format::description(repo))
+                        .w_fill()
+                        .text_size(12)
+                        .line_height(16)
+                        .line_clamp(3);
+                });
+            }
+            if prefs.topics {
+                ui.row().w_fill().gap(6).children(|ui| {
+                    if repo.topics.is_empty() {
+                        chip(ui, &format::category_name(repo.category()), width - 34.);
+                    } else {
+                        let topics = &repo.topics[..repo.topics.len().min(3)];
+                        let mut remaining = width - 34.;
+                        for (i, topic) in topics.iter().enumerate() {
+                            let max_width = remaining - 48. * (topics.len() - i - 1) as f32;
+                            remaining -= chip(ui, topic, max_width) + 6.;
+                        }
                     }
-                }
-            });
-            ui.spacer();
-            ui.separator();
-            ui.row().gap(14).muted().text_size(12).children(|ui| {
-                ui.row().gap(6).children(|ui| {
-                    ui.icon(Icon::Star).size(13);
-                    ui.text(format::count(repo.stars)).tabular_nums(true);
                 });
-                ui.row().gap(6).children(|ui| {
-                    ui.icon(Icon::Calendar).size(13);
-                    ui.text(format::date(
-                        repo.pushed_at.unwrap_or(repo.updated_at),
-                        false,
-                    ));
+            }
+            if prefs.stars || prefs.updated {
+                ui.spacer();
+                ui.separator();
+                ui.row().gap(14).muted().text_size(12).children(|ui| {
+                    if prefs.stars {
+                        ui.row().gap(6).children(|ui| {
+                            ui.icon(Icon::Star).size(13);
+                            ui.text(format::count(repo.stars)).tabular_nums(true);
+                        });
+                    }
+                    if prefs.updated {
+                        ui.row().gap(6).children(|ui| {
+                            ui.icon(Icon::Calendar).size(13);
+                            ui.text(format::date(
+                                repo.pushed_at.unwrap_or(repo.updated_at),
+                                false,
+                            ));
+                        });
+                    }
                 });
-            });
+            }
             action
         });
     if response.hovered() {
@@ -729,7 +774,8 @@ fn quick_actions(ui: &mut Ui<'_>, disabled: bool) -> Option<Action> {
 }
 
 pub(super) fn chip(ui: &mut Ui<'_>, text: &str, max_width: f32) -> f32 {
-    let width = (ui.font_system().measure(Font::ui(11.), text).ceil() + 17.).min(max_width);
+    let font = Font::ui(11. * ui.theme().text_scale);
+    let width = (ui.font_system().measure(font, text).ceil() + 18.).min(max_width);
     ui.row()
         .w(width)
         .px(8)

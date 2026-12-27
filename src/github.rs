@@ -1,10 +1,10 @@
-use crate::credentials::{Credentials, Keychain};
+use crate::credentials::{Credentials, Keychain, Vault};
 use crate::library::Repository;
 use chrono::{DateTime, Utc};
 use reqwest::blocking::{Client, Request, Response};
 use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderValue};
 use reqwest::{Method, StatusCode, Url, redirect};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,18 +14,12 @@ const HTML: &str = "application/vnd.github.html+json";
 const PAGE_SIZE: usize = 100;
 
 #[derive(Debug, PartialEq)]
-pub enum RestoredSession {
-    SignedOut,
-    Existing,
-    FromSwift,
-}
-
-#[derive(Debug, PartialEq)]
 pub enum Error {
     Keychain(i32),
     InvalidCredential,
     MissingToken,
     InvalidToken,
+    WrongAccount,
     InvalidName,
     InvalidResponse,
     Network,
@@ -37,12 +31,10 @@ pub enum Error {
     Unsupported,
 }
 
-#[derive(Deserialize)]
-struct User {
-    #[serde(rename = "id")]
-    _id: i64,
-    #[serde(rename = "login")]
-    _login: String,
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct User {
+    pub id: u64,
+    pub login: String,
 }
 
 #[derive(Deserialize)]
@@ -120,11 +112,16 @@ fn repository_name(full_name: &str) -> Result<&str, Error> {
 pub struct GitHub {
     send: Arc<dyn Fn(Request) -> Result<Response, Error> + Send + Sync>,
     credentials: Arc<dyn Credentials>,
+    pub account_id: Option<u64>,
 }
 
 impl GitHub {
-    pub fn new() -> Result<Self, Error> {
-        let client = Client::builder()
+    pub fn new(direct: bool) -> Result<Self, Error> {
+        let mut builder = Client::builder();
+        if direct {
+            builder = builder.no_proxy();
+        }
+        let client = builder
             .user_agent(concat!("StarMagpie/", env!("CARGO_PKG_VERSION")))
             .https_only(true)
             .redirect(redirect::Policy::none())
@@ -134,41 +131,95 @@ impl GitHub {
         Ok(Self {
             send: Arc::new(move |request| client.execute(request).map_err(|_| Error::Network)),
             credentials: Arc::new(Keychain),
+            account_id: None,
         })
     }
 
+    pub fn set_direct(&mut self, direct: bool) -> Result<(), Error> {
+        self.send = Self::new(direct)?.send;
+        Ok(())
+    }
+
     fn token(&self) -> Result<String, Error> {
-        self.credentials.load()?.ok_or(Error::MissingToken)
+        let id = self.account_id.ok_or(Error::MissingToken)?;
+        Vault::load(self.credentials.as_ref())?.token(id)
     }
 
-    pub fn has_token(&self) -> Result<bool, Error> {
-        Ok(self.credentials.load()?.is_some())
+    pub fn restore_session(&self, try_swift: bool) -> Result<Vec<User>, Error> {
+        let old = if let Some(raw) = self.credentials.load()? {
+            if let Some(vault) = Vault::decode(&raw)? {
+                return Ok(vault.users());
+            }
+            Some(raw)
+        } else if try_swift {
+            self.credentials.load_swift()?
+        } else {
+            None
+        };
+        let Some(token) = old else {
+            return Ok(Vec::new());
+        };
+        let user = self.validate(&token)?;
+        let mut vault = Vault::default();
+        vault.insert(&user, &token);
+        vault.save(self.credentials.as_ref())?;
+        Ok(vec![user])
     }
 
-    pub fn restore_session(&self, try_swift: bool) -> Result<RestoredSession, Error> {
-        if self.has_token()? {
-            return Ok(RestoredSession::Existing);
-        }
-        if try_swift && let Some(token) = self.credentials.load_swift()? {
-            self.connect(&token)?;
-            return Ok(RestoredSession::FromSwift);
-        }
-        Ok(RestoredSession::SignedOut)
-    }
-
-    pub fn connect(&self, input: &str) -> Result<(), Error> {
-        let token = input.trim();
+    fn validate(&self, token: &str) -> Result<User, Error> {
         if token.is_empty() {
             return Err(Error::MissingToken);
         }
         let response = self.request(Method::GET, "/user", JSON, token)?;
-        serde_json::from_slice::<User>(&response.bytes().map_err(|_| Error::Network)?)
+        let user: User = serde_json::from_slice(&response.bytes().map_err(|_| Error::Network)?)
             .map_err(|_| Error::InvalidResponse)?;
-        self.credentials.save(token)
+        if user.id == 0 || user.login.is_empty() {
+            return Err(Error::InvalidResponse);
+        }
+        Ok(user)
     }
 
-    pub fn sign_out(&self) -> Result<(), Error> {
-        self.credentials.remove()
+    pub fn connect(&self, input: &str, expected: Option<u64>) -> Result<User, Error> {
+        let token = input.trim();
+        let user = self.validate(token)?;
+        if expected.is_some_and(|id| id != user.id) {
+            return Err(Error::WrongAccount);
+        }
+        // A successful explicit sign-in can replace a legacy token that failed validation.
+        let mut vault = match self.credentials.load()? {
+            Some(raw) => Vault::decode(&raw)?.unwrap_or_default(),
+            None => Vault::default(),
+        };
+        vault.insert(&user, token);
+        vault.save(self.credentials.as_ref())?;
+        Ok(user)
+    }
+
+    pub fn sign_out(&self, id: u64) -> Result<(), Error> {
+        let mut vault = Vault::load(self.credentials.as_ref())?;
+        vault.remove(id);
+        vault.save(self.credentials.as_ref())
+    }
+
+    pub fn latest_version(&self) -> Result<semver::Version, Error> {
+        #[derive(Deserialize)]
+        struct Release {
+            tag_name: String,
+        }
+        let url = Url::parse("https://api.github.com/repos/YangsonHung/starmagpie/releases/latest")
+            .unwrap();
+        let mut request = Request::new(Method::GET, url);
+        request
+            .headers_mut()
+            .insert(ACCEPT, HeaderValue::from_static(JSON));
+        let response = (self.send)(request)?;
+        if !response.status().is_success() {
+            return Err(Error::Http(response.status().as_u16()));
+        }
+        let release: Release =
+            serde_json::from_reader(response).map_err(|_| Error::InvalidResponse)?;
+        semver::Version::parse(release.tag_name.trim_start_matches('v'))
+            .map_err(|_| Error::InvalidResponse)
     }
 
     pub fn stars(&self) -> Result<Vec<Repository>, Error> {
@@ -295,6 +346,19 @@ impl GitHub {
 
 #[cfg(test)]
 impl GitHub {
+    fn set_test_token(&mut self, token: &str) {
+        let mut vault = Vault::default();
+        vault.insert(
+            &User {
+                id: 1,
+                login: "octocat".into(),
+            },
+            token,
+        );
+        vault.save(self.credentials.as_ref()).unwrap();
+        self.account_id = Some(1);
+    }
+
     pub fn mock(send: impl Fn(Request) -> Result<Response, Error> + Send + Sync + 'static) -> Self {
         Self::mock_with_swift(|| Ok(None), send)
     }
@@ -330,6 +394,7 @@ impl GitHub {
 
         Self {
             send: Arc::new(send),
+            account_id: None,
             credentials: Arc::new(Memory {
                 rust: std::sync::Mutex::new(None),
                 swift: Box::new(read_swift),
@@ -367,14 +432,14 @@ mod tests {
 
     #[test]
     fn existing_rust_login_never_requests_swift_access() {
-        let api = GitHub::mock_with_swift(
+        let mut api = GitHub::mock_with_swift(
             || panic!("unexpected Keychain prompt"),
             |_| panic!("unexpected network request"),
         );
-        api.credentials.save("existing").unwrap();
-        assert_eq!(api.restore_session(true), Ok(RestoredSession::Existing));
-        api.sign_out().unwrap();
-        assert_eq!(api.restore_session(false), Ok(RestoredSession::SignedOut));
+        api.set_test_token("existing");
+        assert_eq!(api.restore_session(true).unwrap()[0].id, 1);
+        api.sign_out(1).unwrap();
+        assert_eq!(api.restore_session(false), Ok(vec![]));
     }
 
     #[test]
@@ -384,16 +449,16 @@ mod tests {
             |_| panic!("unexpected network request"),
         );
         assert_eq!(denied.restore_session(true), Err(Error::Keychain(-128)));
-        assert!(!denied.has_token().unwrap());
+        assert!(denied.credentials.load().unwrap().is_none());
 
         let expired = GitHub::mock_with_swift(|| Ok(Some("expired".into())), |_| response(401, ""));
         assert_eq!(expired.restore_session(true), Err(Error::InvalidToken));
-        assert!(!expired.has_token().unwrap());
+        assert!(expired.credentials.load().unwrap().is_none());
     }
 
     #[test]
     fn replacing_a_token_validates_before_writing() {
-        let api = GitHub::mock(|request| {
+        let mut api = GitHub::mock(|request| {
             assert_eq!(request.url().as_str(), "https://api.github.com/user");
             assert!(request.headers()[AUTHORIZATION].is_sensitive());
             if request.headers()[AUTHORIZATION] == "Bearer accepted" {
@@ -402,18 +467,43 @@ mod tests {
                 response(401, "")
             }
         });
-        assert!(!api.has_token().unwrap());
-        api.connect(" accepted\n").unwrap();
-        assert_eq!(api.connect("rejected"), Err(Error::InvalidToken));
+        assert!(api.credentials.load().unwrap().is_none());
+        api.account_id = Some(api.connect(" accepted\n", None).unwrap().id);
+        assert_eq!(api.connect("rejected", Some(1)), Err(Error::InvalidToken));
+        assert_eq!(api.connect("accepted", Some(2)), Err(Error::WrongAccount));
         assert_eq!(api.token().unwrap(), "accepted");
-        api.sign_out().unwrap();
+        api.sign_out(1).unwrap();
         assert_eq!(api.stars(), Err(Error::MissingToken));
+    }
+
+    #[test]
+    fn legacy_login_is_validated_once_and_release_check_is_anonymous() {
+        let api = GitHub::mock_with_swift(
+            || panic!("unexpected legacy read"),
+            |request| match request.url().path() {
+                "/user" => response(200, r#"{"id":7,"login":"sample"}"#),
+                "/repos/YangsonHung/starmagpie/releases/latest" => {
+                    assert!(!request.headers().contains_key(AUTHORIZATION));
+                    response(200, r#"{"tag_name":"v0.10.0"}"#)
+                }
+                _ => panic!("unexpected request"),
+            },
+        );
+        api.credentials.save("legacy").unwrap();
+        assert_eq!(api.restore_session(true).unwrap()[0].id, 7);
+        assert!(
+            Vault::load(api.credentials.as_ref())
+                .unwrap()
+                .token(7)
+                .is_ok()
+        );
+        assert!(api.latest_version().unwrap() > semver::Version::new(0, 9, 0));
     }
 
     #[test]
     fn pagination_only_returns_complete_results() {
         for fail in [false, true] {
-            let api = GitHub::mock(move |request| {
+            let mut api = GitHub::mock(move |request| {
                 assert_eq!(request.method(), Method::GET);
                 assert_eq!(request.headers()[ACCEPT], STARS);
                 assert_eq!(request.headers()["X-GitHub-Api-Version"], "2022-11-28");
@@ -425,7 +515,7 @@ mod tests {
                     _ => panic!("unexpected page"),
                 }
             });
-            api.credentials.save("accepted").unwrap();
+            api.set_test_token("accepted");
             let result = api.stars();
             if fail {
                 assert_eq!(result, Err(Error::Network));
@@ -445,7 +535,7 @@ mod tests {
 
     #[test]
     fn readme_unstar_and_avatar_use_separate_requests() {
-        let api = GitHub::mock(|request| match request.url().path() {
+        let mut api = GitHub::mock(|request| match request.url().path() {
             "/repos/octocat/Atlas/readme" => {
                 assert_eq!(request.headers()[ACCEPT], HTML);
                 response(200, "<h1>Atlas</h1>")
@@ -464,7 +554,7 @@ mod tests {
             }
             _ => panic!("unexpected request"),
         });
-        api.credentials.save("accepted").unwrap();
+        api.set_test_token("accepted");
         assert_eq!(
             api.readme("octocat/Atlas").unwrap().as_deref(),
             Some("<h1>Atlas</h1>")
@@ -484,7 +574,7 @@ mod tests {
 
     #[test]
     fn distinguishes_permissions_from_rate_limits() {
-        let api = GitHub::mock(|req| {
+        let mut api = GitHub::mock(|req| {
             let response = http::Response::builder().status(403);
             if req.url().path().ends_with("/Limited") {
                 Ok(response
@@ -501,7 +591,7 @@ mod tests {
                     .into())
             }
         });
-        api.credentials.save("accepted").unwrap();
+        api.set_test_token("accepted");
         assert_eq!(
             api.unstar("test/Limited"),
             Err(Error::RateLimit(DateTime::from_timestamp(1700000000, 0)))

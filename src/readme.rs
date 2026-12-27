@@ -1,3 +1,4 @@
+use crate::preferences::Size;
 use cpui::{Rect, raw_window_handle::HasWindowHandle};
 use reqwest::Url;
 
@@ -31,17 +32,34 @@ fn external_url(address: &str) -> Option<Url> {
     Some(url)
 }
 
-fn document(full_name: &str, html: &str, dark: bool) -> String {
+#[derive(Clone, Copy, PartialEq)]
+pub struct Style {
+    pub dark: bool,
+    pub size: Size,
+    pub remote_images: bool,
+}
+
+fn document(full_name: &str, html: &str, style: Style) -> String {
+    let images = if style.remote_images {
+        "https: data:"
+    } else {
+        "data:"
+    };
+    let font = match style.size {
+        Size::Small => 12,
+        Size::Standard => 14,
+        Size::Large => 17,
+    };
     // The name has passed repository_name before making the API request.
-    let scheme = if dark { "dark" } else { "light" };
+    let scheme = if style.dark { "dark" } else { "light" };
     let css = include_str!("readme.css");
     format!(
         r#"<!doctype html>
 <html class="{scheme}"><head><meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; base-uri https://raw.githubusercontent.com; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src {images}; style-src 'unsafe-inline'; base-uri https://raw.githubusercontent.com; form-action 'none'">
 <base href="https://raw.githubusercontent.com/{full_name}/HEAD/">
-<style>{css}</style></head><body><article>{html}</article></body></html>"#
+<style>{css} :root {{ font-size: {font}px; }}</style></head><body><article>{html}</article></body></html>"#
     )
 }
 
@@ -51,7 +69,7 @@ pub struct Preview {
     view: wry::WebView,
     bounds: Rect,
     visible: bool,
-    dark: bool,
+    style: Style,
 }
 
 #[cfg(target_os = "macos")]
@@ -69,7 +87,7 @@ impl Preview {
         rect: Rect,
         name: &str,
         html: &str,
-        dark: bool,
+        style: Style,
     ) -> Result<Self, ()> {
         let view = wry::WebViewBuilder::new()
             .with_bounds(bounds(rect))
@@ -89,14 +107,14 @@ impl Preview {
                 open_link(&url);
                 wry::NewWindowResponse::Deny
             })
-            .with_html(document(name, html, dark))
+            .with_html(document(name, html, style))
             .build_as_child(window)
             .map_err(|_| ())?;
         Ok(Self {
             view,
             bounds: rect,
             visible: true,
-            dark,
+            style,
         })
     }
 
@@ -106,7 +124,7 @@ impl Preview {
         name: &str,
         html: &str,
         visible: bool,
-        dark: bool,
+        style: Style,
     ) -> Result<(), ()> {
         if self.visible != visible {
             self.view.set_visible(visible).map_err(|_| ())?;
@@ -116,11 +134,11 @@ impl Preview {
             self.view.set_bounds(bounds(rect)).map_err(|_| ())?;
             self.bounds = rect;
         }
-        if self.dark != dark {
-            self.dark = dark;
+        if self.style != style {
             self.view
-                .load_html(&document(name, html, self.dark))
+                .load_html(&document(name, html, style))
                 .map_err(|_| ())?;
+            self.style = style;
         }
         Ok(())
     }
@@ -131,11 +149,11 @@ pub struct Preview;
 
 #[cfg(not(target_os = "macos"))]
 impl Preview {
-    pub fn new(_: &impl HasWindowHandle, _: Rect, _: &str, _: &str, _: bool) -> Result<Self, ()> {
+    pub fn new(_: &impl HasWindowHandle, _: Rect, _: &str, _: &str, _: Style) -> Result<Self, ()> {
         Err(())
     }
 
-    pub fn update(&mut self, _: Rect, _: &str, _: &str, _: bool, _: bool) -> Result<(), ()> {
+    pub fn update(&mut self, _: Rect, _: &str, _: &str, _: bool, _: Style) -> Result<(), ()> {
         Err(())
     }
 }
@@ -168,7 +186,18 @@ mod tests {
 
     #[test]
     fn preview_document_has_repository_base_and_restrictive_policy() {
-        let page = document("octocat/Atlas", "<h1>Atlas</h1>", true);
+        let mut style = Style {
+            dark: true,
+            size: Size::Standard,
+            remote_images: true,
+        };
+        let page = document("octocat/Atlas", "<h1>Atlas</h1>", style);
+        assert!(page.contains("img-src https: data:;"));
+        style.remote_images = false;
+        style.size = Size::Large;
+        let private = document("octocat/Atlas", "", style);
+        assert!(private.contains("img-src data:;"));
+        assert!(private.contains("font-size: 17px"));
         assert!(page.contains("https://raw.githubusercontent.com/octocat/Atlas/HEAD/"));
         assert!(page.contains("default-src 'none'"));
         assert!(page.contains("<article><h1>Atlas</h1></article>"));

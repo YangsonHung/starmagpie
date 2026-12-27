@@ -1,10 +1,15 @@
 use crate::library::Repository;
+use crate::preferences::{Global, Library};
 use chrono::{DateTime, SubsecRound, Utc};
+use cpui::Appearance;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::{BufWriter, Write};
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 use tempfile::NamedTempFile;
 
 #[derive(Debug, PartialEq)]
@@ -59,6 +64,91 @@ impl Store {
         Ok(Self(db))
     }
 
+    fn account_path(&self, id: u64) -> Result<PathBuf, Error> {
+        let dir = self
+            .0
+            .path()
+            .and_then(|file| Path::new(file).parent())
+            .ok_or(Error::Storage)?;
+        Ok(dir.join("accounts").join(format!("{id}.sqlite3")))
+    }
+
+    pub fn open_account(&self, id: u64, create: bool) -> Result<Self, Error> {
+        let path = self.account_path(id)?;
+        let mut flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE;
+        if create {
+            fs::create_dir_all(path.parent().unwrap()).map_err(|_| Error::Storage)?;
+            flags |= rusqlite::OpenFlags::SQLITE_OPEN_CREATE;
+        }
+        Self::init(Connection::open_with_flags(path, flags).map_err(|_| Error::Storage)?)
+    }
+
+    pub fn delete_account(&self, id: u64) -> Result<(), Error> {
+        let file = self.account_path(id)?;
+        // Connections are closed before removal. Delete only this database's files.
+        for suffix in ["-journal", "-wal", "-shm", ""] {
+            let mut path = file.clone().into_os_string();
+            path.push(suffix);
+            match fs::remove_file(path) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => return Err(Error::Storage),
+            }
+        }
+        Ok(())
+    }
+
+    pub fn read_json<T: serde::de::DeserializeOwned + Default>(
+        &self,
+        key: &str,
+    ) -> Result<T, Error> {
+        match self.setting(key)? {
+            None => Ok(T::default()),
+            Some(value) => serde_json::from_str(&value).map_err(|_| Error::Storage),
+        }
+    }
+
+    pub fn write_json(&self, key: &str, value: &impl Serialize) -> Result<(), Error> {
+        self.set_setting(
+            key,
+            &serde_json::to_string(value).map_err(|_| Error::Storage)?,
+        )
+    }
+
+    pub fn global(&self) -> Result<Global, Error> {
+        let mut prefs: Global = self.read_json("global")?;
+        prefs.language = match self.setting("language")?.as_deref() {
+            Some("en-US") => "en-US",
+            Some("zh-CN") => "zh-CN",
+            _ => "",
+        };
+        prefs.appearance = match self.setting("appearance")?.as_deref() {
+            Some("light") => Appearance::Light,
+            Some("dark") => Appearance::Dark,
+            _ => Appearance::System,
+        };
+        Ok(prefs)
+    }
+
+    pub fn save_global(&self, prefs: &Global) -> Result<(), Error> {
+        let appearance = match prefs.appearance {
+            Appearance::Light => "light",
+            Appearance::Dark => "dark",
+            Appearance::System => "system",
+        };
+        let tx = self.0.unchecked_transaction().map_err(|_| Error::Storage)?;
+        self.set_setting("language", prefs.language)?;
+        self.set_setting("appearance", appearance)?;
+        self.write_json("global", prefs)?;
+        tx.commit().map_err(|_| Error::Storage)
+    }
+
+    pub fn preferences(&self) -> Result<Library, Error> {
+        let mut prefs: Library = self.read_json("library")?;
+        prefs.sidebar_width = prefs.sidebar_width.clamp(220., 280.);
+        Ok(prefs)
+    }
+
     pub fn setting(&self, name: &str) -> Result<Option<String>, Error> {
         self.0
             .query_row(
@@ -70,8 +160,8 @@ impl Store {
             .map_err(|_| Error::Storage)
     }
 
-    // Reserve the one-time attempt before macOS can ask for access. Sign-out
-    // clears the repositories, never this flag. No token data belongs here.
+    // Reserve the one-time attempt before macOS can ask for access. It survives
+    // sign-out, account removal and preference resets. No token data belongs here.
     pub fn begin_swift_sign_in(&self) -> Result<bool, Error> {
         self.0
             .execute(
@@ -128,16 +218,9 @@ impl Store {
         Ok(())
     }
 
-    pub fn clear_repositories(&self) -> Result<(), Error> {
-        self.0
-            .execute("DELETE FROM repositories", [])
-            .map_err(|_| Error::Storage)?;
-        Ok(())
-    }
-
     // Only the result of a complete paginated sync belongs here. Use the local
     // fields as they are at commit time, including edits made during the fetch.
-    pub fn sync(&mut self, remote: Vec<Repository>) -> Result<(), Error> {
+    pub fn sync(&mut self, remote: Vec<Repository>) -> Result<DateTime<Utc>, Error> {
         let tx = self.0.transaction().map_err(|_| Error::Storage)?;
         let mut local: HashMap<_, _> = Self::records(&tx)?
             .into_iter()
@@ -160,7 +243,14 @@ impl Store {
             delete.execute([id]).map_err(|_| Error::Storage)?;
         }
         drop(delete);
-        tx.commit().map_err(|_| Error::Storage)
+        let synced_at = now();
+        tx.execute(
+            "INSERT OR REPLACE INTO settings (name, value) VALUES ('last_sync', ?1)",
+            [serde_json::to_string(&synced_at).map_err(|_| Error::Storage)?],
+        )
+        .map_err(|_| Error::Storage)?;
+        tx.commit().map_err(|_| Error::Storage)?;
+        Ok(synced_at)
     }
 
     fn upsert_all(
@@ -298,7 +388,7 @@ mod tests {
     }
 
     #[test]
-    fn full_sync_merges_by_id_and_sign_out_keeps_settings() {
+    fn full_sync_merges_by_id_and_keeps_settings() {
         let mut store = Store::init(Connection::open_in_memory().unwrap()).unwrap();
         store.set_setting("appearance", "dark").unwrap();
         let mut repos = serde_json::from_str::<Archive>(V1_EXPORT)
@@ -331,8 +421,12 @@ mod tests {
         assert_eq!(updated.last_viewed_at, local.last_viewed_at);
         store.remove(new.id).unwrap();
         assert_eq!(store.load().unwrap().len(), 1);
-        store.clear_repositories().unwrap();
-        assert!(store.load().unwrap().is_empty());
+        assert!(
+            store
+                .read_json::<Option<DateTime<Utc>>>("last_sync")
+                .unwrap()
+                .is_some()
+        );
         assert_eq!(
             store.setting("appearance").unwrap().as_deref(),
             Some("dark")

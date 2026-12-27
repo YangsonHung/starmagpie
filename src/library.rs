@@ -166,7 +166,7 @@ impl Repository {
     }
 }
 
-#[derive(Clone, Copy, Default, PartialEq)]
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub enum Sort {
     #[default]
     Stars,

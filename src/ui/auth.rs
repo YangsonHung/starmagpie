@@ -1,4 +1,4 @@
-use super::{Completion, Job, Session, StarMagpie, format};
+use super::{AccountAction, Completion, Job, StarMagpie, format};
 use crate::readme;
 use cpui::{Bitmap, IconName as Icon, Ui, t};
 use std::sync::LazyLock;
@@ -26,23 +26,34 @@ impl StarMagpie {
                     ui.title("StarMagpie").font_bold().text_size(27);
                     ui.text(t!("login-title")).muted();
                 });
-                ui.column().w_fill().gap(12).children(|ui| {
+                let busy = self.busy() || self.account_action.is_some();
+                ui.column().w_fill().gap(12).disabled(busy).children(|ui| {
                     let submitted = self.token_field(ui);
                     self.token_error(ui);
-                    self.submit_button(ui, submitted, false);
+                    self.submit_button(ui, submitted, None, false);
                 });
                 permissions(ui);
+                if !self.accounts.is_empty()
+                    && ui
+                        .button(t!("manage-accounts"))
+                        .w_fill()
+                        .disabled(busy)
+                        .clicked()
+                {
+                    self.settings_page = super::settings::Page::Accounts;
+                    ui.open_window(
+                        super::settings::window(),
+                        self.window_options(super::settings::options()),
+                    );
+                }
                 if ui
                     .button(t!("continue-local"))
                     .ghost()
                     .w_fill()
-                    .disabled(self.pending.is_some())
+                    .disabled(busy)
                     .clicked()
                 {
-                    self.token_input.clear();
-                    self.auth_error = None;
-                    self.session = Session::Local;
-                    ui.request_repaint();
+                    self.switch_to(ui, None);
                 }
             });
             ui.spacer();
@@ -50,44 +61,52 @@ impl StarMagpie {
         });
     }
 
-    pub(super) fn update_token(&mut self, ui: &mut Ui<'_>) {
-        let busy = self.pending.is_some();
-        ui.dialog("token").children(|ui| {
-            ui.row().w_fill().gap(8).children(|ui| {
-                ui.icon(Icon::Key);
-                ui.heading(t!("update-token"));
-                ui.spacer();
-                if ui
-                    .button(t!("close"))
-                    .icon(Icon::Close)
-                    .icon_only()
-                    .ghost()
-                    .tooltip(t!("close"))
-                    .disabled(busy)
-                    .clicked()
-                {
-                    ui.close_dialog("token");
-                }
-            });
-            ui.text(t!("update-help")).w_fill().muted();
+    pub(super) fn account_form(&mut self, ui: &mut Ui<'_>, action: AccountAction) {
+        let (heading, id) = match action {
+            AccountAction::Add => ("add-account", None),
+            AccountAction::Login(id) => ("sign-in", Some(id)),
+            AccountAction::Update(id) => ("update-token", Some(id)),
+            AccountAction::SignOut(id) => ("sign-out", Some(id)),
+            AccountAction::Remove(id) => ("remove-account", Some(id)),
+        };
+        let busy = self.busy() || self.unsaved();
+        ui.row().w_fill().children(|ui| {
+            ui.heading(t!(heading));
+            ui.spacer();
+            if ui.button(t!("cancel")).disabled(busy).clicked() {
+                self.account_action = None;
+                self.auth_error = None;
+                self.token_input.clear();
+            }
+        });
+        if let Some(user) = self.accounts.iter().find(|u| Some(u.id) == id) {
+            ui.text(format!("@{}", user.login)).font_medium();
+        }
+        if let AccountAction::Remove(id) | AccountAction::SignOut(id) = action {
+            let remove = matches!(action, AccountAction::Remove(_));
+            let message = if remove {
+                "confirm-remove"
+            } else {
+                "confirm-sign-out"
+            };
+            ui.text(t!(message)).w_fill();
+            self.token_error(ui);
+            if ui.button(t!(heading)).danger().disabled(busy).clicked() {
+                self.disconnect(ui, id, remove);
+            }
+        } else {
+            if id.is_some() {
+                ui.text(t!("update-help")).muted().w_fill();
+            }
             let submitted = self.token_field(ui);
             permissions(ui);
             self.token_error(ui);
-            ui.row().w_fill().children(|ui| {
-                if ui.button(t!("cancel")).disabled(busy).clicked() {
-                    ui.close_dialog("token");
-                }
-                ui.spacer();
-                self.submit_button(ui, submitted, true);
-            });
-        });
-        if ui.dialog_dismissed("token") && busy {
-            // Once submitted, the Keychain write may already be in progress.
-            ui.open_dialog("token");
-        }
-        if !ui.is_dialog_open("token") {
-            self.token_input.clear();
-            self.auth_error = None;
+            self.submit_button(
+                ui,
+                submitted,
+                id,
+                matches!(action, AccountAction::Update(_)),
+            );
         }
     }
 
@@ -112,8 +131,14 @@ impl StarMagpie {
         }
     }
 
-    fn submit_button(&mut self, ui: &mut Ui<'_>, submitted: bool, replacing: bool) {
-        let busy = self.pending.is_some();
+    fn submit_button(
+        &mut self,
+        ui: &mut Ui<'_>,
+        submitted: bool,
+        expected: Option<u64>,
+        replacing: bool,
+    ) {
+        let busy = self.busy() || self.unsaved();
         let label = match (busy, replacing) {
             (true, _) => "connecting",
             (false, true) => "save-token",
@@ -132,25 +157,7 @@ impl StarMagpie {
             let token = self.token_input.clone();
             let api = self.api.clone();
             self.pending = Some(Job::start(ui, move || {
-                api.connect(&token)?;
-                Ok(Completion::Connected)
-            }));
-        }
-    }
-
-    pub(super) fn sign_out_dialog(&mut self, ui: &mut Ui<'_>) {
-        if ui
-            .alert_dialog("sign-out", t!("sign-out"))
-            .description(t!("confirm-sign-out"))
-            .danger()
-            .cancel(t!("cancel"))
-            .confirm(t!("sign-out"))
-            .confirmed()
-        {
-            let api = self.api.clone();
-            self.pending = Some(Job::start(ui, move || {
-                api.sign_out()?;
-                Ok(Completion::SignedOut)
+                api.connect(&token, expected).map(Completion::Connected)
             }));
         }
     }

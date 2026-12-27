@@ -6,7 +6,6 @@
 
 <p align="center">
   <a href="https://github.com/YangsonHung/starmagpie/releases/latest"><img src="https://img.shields.io/github/v/release/YangsonHung/starmagpie" alt="Latest release"></a>
-  <a href="https://github.com/YangsonHung/starmagpie/actions/workflows/ci.yml"><img src="https://github.com/YangsonHung/starmagpie/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="GPL v3"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-black.svg" alt="macOS 14+">
   <a href="https://github.com/rust-lang/rust"><img src="https://img.shields.io/badge/Rust-2024-orange.svg" alt="Rust 2024"></a>
@@ -32,7 +31,8 @@
 
 ## Features
 
-- **Sync your Stars** directly from GitHub while keeping local notes and manual categories.
+- **Switch GitHub accounts** from the toolbar. Each account has its own database, notes, categories, browsing preferences and sync schedule.
+- **Sync your Stars** manually or on a schedule while keeping notes and manual categories for repositories that remain starred.
 - **Organize repositories** with 13 automatic categories based on keywords, or assign categories manually.
 - **Search across fields** including names, descriptions, topics, languages, and notes. Filter results by category and programming language.
 - **Switch between cards and [table view](docs/assets/library-en.png)** and sort either view by name, star count, date starred, or last update.
@@ -85,14 +85,16 @@ If the app won't open, see [Troubleshooting](#troubleshooting).
 StarMagpie checks macOS Keychain for a saved login at startup. If macOS requests access, confirm that StarMagpie is the requesting app. To sign in manually, follow these steps.
 
 1. Create a [classic personal access token](https://github.com/settings/tokens/new) and set an expiration date. Select `public_repo` for public repositories and unstarring. Private repositories require the broader `repo` scope. Review [GitHub’s token scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps) before granting access.
-2. Paste the token into **GitHub Token** and select **Connect GitHub**. StarMagpie validates the token before saving it and starting the first sync.
-3. Select **Sync** in the toolbar to refresh your library. **Update GitHub Token** validates the replacement and starts another sync.
+2. Paste the token into **GitHub Token** and select **Connect GitHub**. StarMagpie validates the token before saving it. Adding an account starts its first sync.
+3. Select **Sync** in the toolbar to refresh the current account. Add another account or replace a token in **Settings → Accounts**. A replacement must belong to the same GitHub user. Signing back in or replacing a token respects that account’s sync settings.
+
+Automatic sync is off by default. In **Sync & Network**, choose startup only or an interval between 15 minutes and one day. Only the active account syncs. Returning to an overdue account triggers a single sync. Closing the app stops the schedule.
 
 **Before reducing token permissions**, export any records you want to keep. A full sync removes local entries and notes for repositories the new token can no longer access.
 
 ### Work offline
 
-Choose **Open Local Library** to browse saved repositories without signing in. To try the app with [sample data](tests/archive-v1.json), save the JSON file and select **Data → Import Repositories**. Imports merge into the current library. README previews require a GitHub connection.
+Choose **Open Local Library** to browse the independent offline library. Upgrading keeps your existing records there. Switch libraries in the toolbar. To move data between libraries, export and import a v1 JSON archive. To try the app with [sample data](tests/archive-v1.json), save the JSON file and select **Data → Import Repositories**. Imports merge into the current library. README previews require a GitHub connection.
 
 ### Manage repositories
 
@@ -102,22 +104,30 @@ Choose **Open Local Library** to browse saved repositories without signing in. T
 
 ### Settings
 
-Open **Settings…** from the app menu or press `⌘,`, even before signing in. Choose English or Simplified Chinese and a light or dark appearance. Both settings can follow macOS.
+Open **Settings…** from the app menu or press `⌘,`, even before signing in. Changes apply immediately and persist across launches.
+
+- **General** sets your language and which library opens at launch. **Appearance** controls light or dark mode, accent color, text size and density. Language and appearance can follow macOS.
+- **Browsing** controls card fields. Each library remembers the last view, sort order, sidebar width and visibility. Reopening a library clears search, category and language filters.
+- **Reading** controls README loading, text size, remote images and whether notes open expanded.
+- **Sync & Network** sets sync frequency per account. App requests can use the system proxy or connect directly. WebKit loads README images and the default browser opens external links.
+- **Library Data** imports and exports the current library, reloads avatars and resets app or library preferences separately. Resetting preferences keeps your records and credentials.
+- **Accounts** manages sign-ins, tokens and removal. **About** checks for updates on request and links to GitHub Releases, the license and feedback.
 
 Use the button beside the window controls to toggle the sidebar. Click again to reverse the animation. With Reduce Motion enabled, the sidebar switches immediately.
 
 ## Data and privacy
 
-StarMagpie connects directly to GitHub without an intermediary server or remote analytics. It stores tokens only in macOS Keychain and keeps the SQLite library at `~/Library/Application Support/StarMagpie-Rust/library.sqlite3`.
+StarMagpie connects directly to GitHub without an intermediary server or remote analytics. Tokens stay in macOS Keychain. Under `~/Library/Application Support/StarMagpie-Rust/`, the offline library remains in `library.sqlite3`. Each GitHub account uses `accounts/<numeric-user-id>.sqlite3`. The app keeps these libraries separate. The SQLite files are not encrypted by StarMagpie.
 
-| Action | Effect on the local library |
+| Action | Effect on the selected library |
 | --- | --- |
 | Sync | Updates repositories by GitHub ID and preserves notes, manual categories, and last viewed dates. Removes missing IDs only after all pages load successfully. |
 | Import | Adds new repositories and replaces all fields for matching IDs, including notes. Keeps repositories absent from the v1 JSON archive. |
 | Export | Includes all repositories regardless of filters. Excludes tokens and settings. Treat exported files as private. |
-| Sign out | Deletes the app’s token and all local repositories, including notes. Keeps language and appearance preferences. |
+| Sign out | Deletes this account’s token on this Mac. The database stays on disk. Sign in as the same user to open it again in StarMagpie. |
+| Remove from Mac | After confirmation, deletes this account’s token, database and preferences. Other libraries and your stars on GitHub are unaffected. |
 
-README previews use system WebKit with page JavaScript disabled. Avatar and README image requests never include the GitHub API authorization header.
+README previews use system WebKit with page JavaScript disabled. Avatar, README image and public release requests never include the GitHub API authorization header.
 
 ## Troubleshooting
 
@@ -163,7 +173,7 @@ cargo build --locked
 
 The packaging script builds for the host architecture. It writes `StarMagpie.app`, `StarMagpie-unsigned.dmg`, `StarMagpie-unsigned.zip` and both SHA-256 checksum files to `dist/<Cargo version>/`. For a local build, run the matching `shasum` command in that directory and follow the [installation steps](#install-and-open).
 
-The [release workflow](.github/workflows/release-unsigned.yml) builds and verifies packages. A tag matching `v<Cargo version>` publishes them to GitHub Releases. See [Contributing](CONTRIBUTING.md) for the interactive release script and local checks.
+Maintainers build and verify packages on macOS, then upload them with the GitHub CLI. Pushing a tag alone does not publish a release. See [Contributing](CONTRIBUTING.md#maintainer-release-workflow) for the local release steps.
 
 ### Project structure
 

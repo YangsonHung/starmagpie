@@ -1,6 +1,7 @@
 mod credentials;
 mod github;
 mod library;
+mod preferences;
 mod readme;
 mod store;
 mod ui;
@@ -16,17 +17,17 @@ fn translations() -> Translations {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     translations().install();
-    let api = github::GitHub::new().map_err(|_| t!("error-network").to_string())?;
-    let app = Store::open()
-        .and_then(|store| ui::StarMagpie::new(store, api))
-        .map_err(|_| t!("error-storage").to_string())?;
+    let storage_error = |_| t!("error-storage").to_string();
+    let store = Store::open().map_err(storage_error)?;
+    let api = github::GitHub::new(store.global().map_err(storage_error)?.direct)
+        .map_err(|_| t!("error-network").to_string())?;
+    let app = ui::StarMagpie::new(store, api).map_err(storage_error)?;
     let options = Options::new("StarMagpie")
         .size(1360, 840)
         .min_size(1080, 680)
         .centered()
-        .integrated_title_bar(true)
-        .themes(ui::theme(false), ui::theme(true))
-        .appearance(app.appearance);
+        .integrated_title_bar(true);
+    let options = app.window_options(options);
     cpui::run(options, app)?;
     Ok(())
 }

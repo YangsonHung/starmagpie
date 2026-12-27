@@ -35,12 +35,17 @@ The app has an ad-hoc signature. The project does not use Developer ID signing o
 
 ## Maintainer release workflow
 
-Update [CHANGELOG.md](CHANGELOG.md) and review the working tree. To prepare a release, use the following command with a three-component semantic version and a positive build number.
+Build and publish on the Mac whose architecture you intend to distribute. Install the GitHub CLI and sign in with write access to the repository at `origin`. Add a `## v<version> - YYYY-MM-DD` section to [CHANGELOG.md](CHANGELOG.md) with the release notes.
+
+Run the interactive script with a three-component semantic version and a positive build number.
 
 ```sh
 ./scripts/release.sh <next-version> <next-build> [commit-message]
 ```
 
-The script updates Cargo.toml, Cargo.lock and the macOS build number, then checks, tests and packages the app. It prompts before staging **all** changes and committing, pushing the branch, creating an annotated tag and pushing the tag. Use the package script alone for a local build.
+1. The script updates Cargo.toml, Cargo.lock and the macOS build number. It checks formatting, runs Clippy, builds the app and runs debug and release tests.
+2. Review the working tree before confirming the commit. The script stages **all** changes. It builds the DMG and ZIP locally from the committed source and verifies the signature, architecture, bundle versions, archives and SHA-256 files.
+3. Confirm the branch push and annotated tag. Pushing a branch or tag does not run a remote build.
+4. Confirm publication. The script uses `gh release create --verify-tag` to upload the DMG, ZIP and both checksum files, then publishes the release with the matching changelog entry. Check the assets on GitHub against the local files in `dist/<version>/`.
 
-Pushing a matching `v<version>` tag runs the [release workflow](.github/workflows/release-unsigned.yml). The workflow checks the version, tests the release build, verifies the packages and uploads the DMG, ZIP and checksum files. A manual run on a branch produces a workflow artifact without creating a release.
+If the upload fails, check GitHub for a draft and its existing assets before resuming. Keep the pushed tag and use the verified local packages from that commit.

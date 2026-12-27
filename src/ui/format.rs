@@ -57,6 +57,7 @@ pub(super) fn message(error: &Error) -> String {
         Error::InvalidCredential => t!("error-credential").to_string(),
         Error::MissingToken => t!("error-missing").to_string(),
         Error::InvalidToken => t!("error-token").to_string(),
+        Error::WrongAccount => t!("error-wrong-account").to_string(),
         Error::InvalidName => t!("error-name").to_string(),
         Error::InvalidResponse => t!("error-response").to_string(),
         Error::Network => t!("error-network").to_string(),
